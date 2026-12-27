@@ -56,8 +56,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       } else {
         message = exception.message;
       }
-    } else if (exception instanceof Error) {
-      message = exception.message;
     }
 
     if (statusCode >= 500) {
@@ -76,7 +74,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     });
   }
   private mapPrismaError(exception: Prisma.PrismaClientKnownRequestError) {
-    console.log('exception', exception);
     switch (exception.code) {
       case 'P2025':
         return {

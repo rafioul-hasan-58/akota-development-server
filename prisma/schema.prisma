@@ -40,10 +40,21 @@ model User {
   nomineeRelationship String?
   nomineeMobileNumber String?
 
-  membershipNumber                String?
+  membershipNumber String?
+
+  // Rotated on password changes and logout to invalidate existing access tokens.
+  sessionVersion String?
+
+  // Password recovery state. Never expose these fields in profile responses.
+  resetOtpHash         String?
+  resetOtpExpiresAt    DateTime?
+  resetOtpAttempts     Int?
+  resetOtpSentAt       DateTime?
+  resetRequestWindowAt DateTime?
+  resetRequestCount    Int?
+  resetTokenHash       String?
+  resetTokenExpiresAt  DateTime?
 }
-
-
 
 enum Role {
   USER

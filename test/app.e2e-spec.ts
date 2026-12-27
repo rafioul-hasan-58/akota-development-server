@@ -1,108 +1,318 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, VersioningType } from '@nestjs/common';
+import {
+  INestApplication,
+  ValidationPipe,
+  VersioningType,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
-import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
-import { TransformInterceptor } from './../src/common/interceptors/transform.interceptor';
+import type { App } from 'supertest/types';
+import { randomUUID } from 'crypto';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { MailService } from '../src/auth/mail.service';
+import { TransformInterceptor } from '../src/common/interceptors/transform.interceptor';
+import { GlobalExceptionFilter } from '../src/common/filters/global-exception.filter';
 
-describe('AppController (e2e)', () => {
+type Envelope = { data: Record<string, unknown> };
+const data = (response: request.Response) => (response.body as Envelope).data;
+
+describe('Authentication (MongoDB e2e, email mocked)', () => {
   let app: INestApplication<App>;
+  let prisma: PrismaService;
+  const email = `akota-e2e-${randomUUID()}@example.com`;
+  const sendMail = jest
+    .fn<Promise<void>, [string, string]>()
+    .mockResolvedValue(undefined);
+  let userId: string | undefined;
+  jest.setTimeout(60000);
 
-  // Set timeout for database connections in test environments
-  jest.setTimeout(30000);
-
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(MailService)
+      .useValue({ sendPasswordResetOtp: sendMail })
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+    app = module.createNestApplication();
     app.setGlobalPrefix('api');
-    app.enableVersioning({
-      type: VersioningType.URI,
-      defaultVersion: '1',
-    });
+    app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
     app.useGlobalInterceptors(new TransformInterceptor());
+    app.useGlobalFilters(new GlobalExceptionFilter());
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    prisma = module.get(PrismaService);
     await app.init();
   });
 
-  it('/api/v1 (GET) - Hello Endpoint', () => {
-    return request(app.getHttpServer())
-      .get('/api/v1')
-      .expect(200)
-      .expect((res: request.Response) => {
-        const body = res.body as Record<string, any>;
-        expect(body.success).toBe(true);
-        expect(body.statusCode).toBe(200);
-        expect(body.message).toBe('Fetched Successfully!');
-        expect(body.timestamp).toBeDefined();
-        expect(
-          typeof body.data === 'string' && body.data.includes('Hello World!'),
-        ).toBe(true);
-      });
+  afterAll(async () => {
+    if (prisma) await prisma.user.deleteMany({ where: { email } });
+    if (app) await app.close();
   });
 
-  it('Full Authentication Flow: Register -> Login -> Protected Route -> Health Check', async () => {
-    const randomSuffix = Math.floor(Math.random() * 1000000);
-    const registerPayload = {
-      name: 'E2E Test User',
-      email: `e2e_${randomSuffix}@example.com`,
-      password: 'password123',
-    };
-
-    // 1. Register User
-    const regRes = await request(app.getHttpServer())
+  it('validates registration, protects profiles, resets passwords, and invalidates sessions', async () => {
+    const server = app.getHttpServer();
+    const registered = await request(server)
       .post('/api/v1/auth/register')
-      .send(registerPayload)
+      .send({ name: 'E2E Member', email, password: 'original-password' })
       .expect(201);
-
-    const regResBody = regRes.body as Record<string, any>;
-    const regData = regResBody.data as Record<string, any>;
-    expect(regResBody.success).toBe(true);
-    expect(regData.email).toBe(registerPayload.email);
-
-    // 2. Login User
-    const loginRes = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
+    userId = data(registered).id as string;
+    expect(data(registered)).not.toHaveProperty('password');
+    await request(server)
+      .post('/api/v1/auth/register')
+      .send({ name: 'E2E Member', email, password: 'original-password' })
+      .expect(409);
+    await request(server)
+      .post('/api/v1/auth/register')
       .send({
-        email: registerPayload.email,
-        password: registerPayload.password,
+        name: 'Member',
+        email: 'bad-email',
+        password: 'short',
+        role: 'ADMIN',
+      })
+      .expect(400);
+    await request(server)
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'incorrect' })
+      .expect(401);
+    const login = await request(server)
+      .post('/api/v1/auth/login')
+      .send({ email: email.toUpperCase(), password: 'original-password' })
+      .expect(200);
+    const token = data(login).accessToken as string;
+    const auth = `Bearer ${token}`;
+    await request(server).get('/api/v1/auth/me').expect(401);
+    const profile = await request(server)
+      .get('/api/v1/auth/me')
+      .set('Authorization', auth)
+      .expect(200);
+    expect(data(profile)).not.toHaveProperty('password');
+    expect(data(profile)).not.toHaveProperty('resetOtpHash');
+    await request(server)
+      .patch('/api/v1/auth/profile')
+      .set('Authorization', auth)
+      .send({ role: 'ADMIN', purchasedShareCount: 100 })
+      .expect(400);
+    await request(server)
+      .patch(`/api/v1/auth/users/${userId}/profile`)
+      .set('Authorization', auth)
+      .send({ purchasedShareCount: 100 })
+      .expect(403);
+    const updated = await request(server)
+      .patch('/api/v1/auth/profile')
+      .set('Authorization', auth)
+      .send({
+        fatherName: 'Father',
+        mobileNumber: '+8801712345678',
+        nomineeName: 'Nominee',
+        nomineeRelationship: 'Sibling',
+        nationalIdNumber: '1234567890',
       })
       .expect(200);
-
-    const loginResBody = loginRes.body as Record<string, any>;
-    const loginData = loginResBody.data as Record<string, any>;
-    expect(loginResBody.success).toBe(true);
-    expect(loginData.accessToken).toBeDefined();
-    const token = loginData.accessToken as string;
-
-    // 3. Access Protected Route
-    const protectedRes = await request(app.getHttpServer())
-      .get('/api/v1/test-protected')
-      .set('Authorization', `Bearer ${token}`)
+    expect(data(updated).fatherName).toBe('Father');
+    await request(server)
+      .patch('/api/v1/auth/profile')
+      .set('Authorization', auth)
+      .send({ name: null })
+      .expect(400);
+    await request(server)
+      .patch('/api/v1/auth/profile')
+      .set('Authorization', auth)
+      .send({ fatherName: null })
       .expect(200);
+    await request(server)
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', auth)
+      .send({ currentPassword: 'incorrect', newPassword: 'changed-password' })
+      .expect(401);
 
-    const protectedResBody = protectedRes.body as Record<string, any>;
-    const protectedData = protectedResBody.data as Record<string, any>;
-    expect(protectedResBody.success).toBe(true);
-    expect(protectedData.secret).toBe('This is protected data');
-
-    // 4. Access Health Check
-    const healthRes = await request(app.getHttpServer())
-      .get('/api/v1/health')
+    await request(server)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email })
       .expect(200);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const otp = sendMail.mock.calls[0][1];
+    await request(server)
+      .post('/api/v1/auth/send-otp')
+      .send({ email })
+      .expect(200);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    await request(server)
+      .post('/api/v1/auth/verify-otp')
+      .send({ email, otp: '000000' })
+      .expect(400);
+    const verified = await request(server)
+      .post('/api/v1/auth/verify-otp')
+      .send({ email, otp })
+      .expect(200);
+    const resetToken = data(verified).resetToken as string;
+    await request(server)
+      .post('/api/v1/auth/verify-otp')
+      .send({ email, otp })
+      .expect(400);
+    await request(server)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${resetToken}`)
+      .expect(401);
+    await request(server)
+      .post('/api/v1/auth/reset-password')
+      .send({ email, resetToken, newPassword: 'reset-password' })
+      .expect(200);
+    await request(server)
+      .post('/api/v1/auth/reset-password')
+      .send({ email, resetToken, newPassword: 'another-password' })
+      .expect(400);
+    await request(server)
+      .get('/api/v1/auth/me')
+      .set('Authorization', auth)
+      .expect(401);
+    await request(server)
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'original-password' })
+      .expect(401);
+    const afterReset = await request(server)
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'reset-password' })
+      .expect(200);
+    const newAuth = `Bearer ${data(afterReset).accessToken as string}`;
+    await request(server)
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', newAuth)
+      .send({
+        currentPassword: 'reset-password',
+        newPassword: 'changed-password',
+      })
+      .expect(200);
+    await request(server)
+      .get('/api/v1/auth/me')
+      .set('Authorization', newAuth)
+      .expect(401);
+    const afterChange = await request(server)
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'changed-password' })
+      .expect(200);
+    const latestAuth = `Bearer ${data(afterChange).accessToken as string}`;
+    await request(server)
+      .post('/api/v1/auth/logout')
+      .set('Authorization', latestAuth)
+      .expect(200);
+    await request(server)
+      .get('/api/v1/auth/me')
+      .set('Authorization', latestAuth)
+      .expect(401);
+    await request(server).get('/api/v1/health').expect(200);
 
-    const healthResBody = healthRes.body as Record<string, any>;
-    const healthData = healthResBody.data as Record<string, any>;
-    const dbInfo = healthData.info as Record<string, any>;
-    const database = dbInfo.database as Record<string, any>;
+    // Check account-wide quotas, expiry, and attempt limits in real MongoDB.
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        resetOtpSentAt: new Date(0),
+        resetRequestWindowAt: new Date(),
+        resetRequestCount: 4,
+      },
+    });
+    await request(server)
+      .post('/api/v1/auth/send-otp')
+      .send({ email })
+      .expect(200);
+    const quotaOtp = sendMail.mock.calls[1][1];
+    await prisma.user.update({
+      where: { id: userId },
+      data: { resetOtpSentAt: new Date(0) },
+    });
+    await request(server)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email })
+      .expect(200);
+    expect(sendMail).toHaveBeenCalledTimes(2);
+    await prisma.user.update({
+      where: { id: userId },
+      data: { resetOtpExpiresAt: new Date(0) },
+    });
+    await request(server)
+      .post('/api/v1/auth/verify-otp')
+      .send({ email, otp: quotaOtp })
+      .expect(400);
 
-    expect(healthResBody.success).toBe(true);
-    expect(healthData.status).toBe('ok');
-    expect(database.status).toBe('up');
-  });
+    await prisma.user.update({
+      where: { id: userId },
+      data: { resetRequestWindowAt: new Date(0) },
+    });
+    await request(server)
+      .post('/api/v1/auth/send-otp')
+      .send({ email })
+      .expect(200);
+    const lockedOtp = sendMail.mock.calls[2][1];
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await request(server)
+        .post('/api/v1/auth/verify-otp')
+        .send({ email, otp: '000000' })
+        .expect(400);
+    }
+    await request(server)
+      .post('/api/v1/auth/verify-otp')
+      .send({ email, otp: lockedOtp })
+      .expect(400);
 
-  afterEach(async () => {
-    await app.close();
+    await prisma.user.update({
+      where: { id: userId },
+      data: { resetOtpSentAt: new Date(0) },
+    });
+    await request(server)
+      .post('/api/v1/auth/send-otp')
+      .send({ email })
+      .expect(200);
+    const concurrentOtp = sendMail.mock.calls[3][1];
+    const verifications = await Promise.all(
+      [1, 2].map(() =>
+        request(server)
+          .post('/api/v1/auth/verify-otp')
+          .send({ email, otp: concurrentOtp }),
+      ),
+    );
+    expect(verifications.map((response) => response.status).sort()).toEqual([
+      200, 400,
+    ]);
+    const winner = verifications.find((response) => response.status === 200)!;
+    const concurrentToken = data(winner).resetToken as string;
+    const resets = await Promise.all(
+      [1, 2].map(() =>
+        request(server).post('/api/v1/auth/reset-password').send({
+          email,
+          resetToken: concurrentToken,
+          newPassword: 'concurrent-password',
+        }),
+      ),
+    );
+    expect(resets.map((response) => response.status).sort()).toEqual([
+      200, 400,
+    ]);
+
+    // Exercise admin-only fields using only this test's temporary account.
+    await prisma.user.update({
+      where: { id: userId },
+      data: { role: 'ADMIN' },
+    });
+    const adminLogin = await request(server)
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'concurrent-password' })
+      .expect(200);
+    const adminAuth = `Bearer ${data(adminLogin).accessToken as string}`;
+    const adminUpdate = await request(server)
+      .patch(`/api/v1/auth/users/${userId}/profile`)
+      .set('Authorization', adminAuth)
+      .send({
+        purchasedShareCount: 2,
+        monthlyInstallmentAmountPaisa: 400000,
+        membershipNumber: 'E2E-ONLY',
+      })
+      .expect(200);
+    expect(data(adminUpdate).purchasedShareCount).toBe(2);
+    expect(data(adminUpdate)).not.toHaveProperty('sessionVersion');
   });
 });

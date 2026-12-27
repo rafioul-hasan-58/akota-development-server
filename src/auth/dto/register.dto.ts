@@ -1,24 +1,26 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsByteLength, IsString, MaxLength, MinLength } from 'class-validator';
+import { EmailDto } from './email.dto';
 
-export class RegisterDto {
-  @ApiProperty({ description: 'The name of the user', example: 'John Doe' })
+export class RegisterDto extends EmailDto {
+  @ApiProperty({ example: 'Akota Member', minLength: 2, maxLength: 100 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
-  @MinLength(2, { message: 'Name must be at least 2 characters' })
+  @MinLength(2)
+  @MaxLength(100)
   name: string;
 
   @ApiProperty({
-    description: 'The email address of the user',
-    example: 'john.doe@example.com',
-  })
-  @IsEmail({}, { message: 'Please enter a valid email address' })
-  email: string;
-
-  @ApiProperty({
-    description: 'Password of the user (minimum 6 characters)',
-    example: 'securePassword123',
+    minLength: 8,
+    maxLength: 72,
+    description: 'At least 8 characters and at most 72 UTF-8 bytes',
   })
   @IsString()
-  @MinLength(6, { message: 'Password must be at least 6 characters' })
+  @MinLength(8)
+  @MaxLength(72)
+  @IsByteLength(0, 72)
   password: string;
 }

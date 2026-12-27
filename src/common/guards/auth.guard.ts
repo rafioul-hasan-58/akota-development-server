@@ -10,11 +10,13 @@ import { JwtService } from '@nestjs/jwt';
 import { Role } from '@prisma/client';
 import { Request } from 'express';
 import { ROLES_KEY } from '../../core/constants';
+import { PrismaService } from '../../prisma/prisma.service';
 
 export interface JwtPayload {
   id: string;
   email: string;
   role: Role;
+  sessionVersion: string;
 }
 
 @Injectable()
@@ -22,6 +24,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly jwtService: JwtService,
     private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -57,7 +60,25 @@ export class AuthGuard implements CanActivate {
 
     try {
       const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
-      return payload;
+      if (
+        !/^[a-f0-9]{24}$/i.test(payload.id ?? '') ||
+        typeof payload.sessionVersion !== 'string'
+      ) {
+        throw new UnauthorizedException('Invalid token');
+      }
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.id },
+        select: { id: true, email: true, role: true, sessionVersion: true },
+      });
+      if (!user || (user.sessionVersion ?? '') !== payload.sessionVersion) {
+        throw new UnauthorizedException('Session expired');
+      }
+      return {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        sessionVersion: user.sessionVersion ?? '',
+      };
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }

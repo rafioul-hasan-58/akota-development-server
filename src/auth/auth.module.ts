@@ -5,10 +5,13 @@ import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EnvConfig } from '../config/env.schema';
 import { UsersModule } from '../modules/users';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { MailService } from './mail.service';
 
 @Module({
   imports: [
     UsersModule,
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -20,7 +23,7 @@ import { UsersModule } from '../modules/users';
       }),
     }),
   ],
-  providers: [AuthService],
+  providers: [AuthService, MailService],
   controllers: [AuthController],
   exports: [JwtModule],
 })
