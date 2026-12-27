@@ -6,6 +6,7 @@ import {
   NotFoundException,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
 import { AppService } from './app.service';
 import z from 'zod';
 import { ZodValidationPipe } from './common/pipes/zod-validation.pipe';
@@ -47,6 +48,7 @@ export class AppController {
     return { message: 'Validation passed', data: dto };
   }
 
+  @ApiBearerAuth()
   @Get('test-protected')
   @UseGuards(AuthGuard)
   testProtected() {

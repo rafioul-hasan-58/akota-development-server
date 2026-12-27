@@ -39,14 +39,17 @@ async function bootstrap() {
     const port = configService.get('PORT', { infer: true });
 
     const config = new DocumentBuilder()
-      .setTitle('NestJS Starter Pack API')
-      .setDescription('The starter pack API description')
+      .setTitle('akota-development-server')
+      .setDescription('API documentation for akota-development-server')
       .setVersion('1.0')
       .addBearerAuth()
       .build();
     const documentFactory = () => SwaggerModule.createDocument(app, config);
-    SwaggerModule.setup(API_DOCS_PATH, app, documentFactory);
+    SwaggerModule.setup(API_DOCS_PATH, app, documentFactory, {
+      customSiteTitle: 'akota-development-server API',
+    });
 
+    app.enableShutdownHooks();
     await app.listen(port);
     logger.log(`🚀 Server running on http://localhost:${port}`, 'Bootstrap');
   } catch (error) {
@@ -55,6 +58,7 @@ async function bootstrap() {
       error instanceof Error ? error.stack : String(error),
       'Bootstrap',
     );
+    process.exitCode = 1;
   }
 }
 void bootstrap();

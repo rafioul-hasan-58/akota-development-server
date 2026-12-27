@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthService } from './auth.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { UsersRepository } from '../modules/users/users.repository';
 import { JwtService } from '@nestjs/jwt';
 
 describe('AuthService', () => {
@@ -11,7 +11,7 @@ describe('AuthService', () => {
       providers: [
         AuthService,
         {
-          provide: PrismaService,
+          provide: UsersRepository,
           useValue: {},
         },
         {
