@@ -33,40 +33,8 @@ import {
   AdminUpdateProfileDto,
   UpdateProfileDto,
 } from './dto/update-profile.dto';
-
-const RECOVERY_MESSAGE =
-  'If the account exists and is eligible, a password reset code will be sent. Please wait 60 seconds before requesting another code.';
-const OTP_TTL_MS = 10 * 60 * 1000;
-const REQUEST_WINDOW_MS = 60 * 60 * 1000;
-const CLEAR_RECOVERY = {
-  resetOtpHash: null,
-  resetOtpExpiresAt: null,
-  resetOtpAttempts: 0,
-  resetTokenHash: null,
-  resetTokenExpiresAt: null,
-} satisfies Prisma.UserUpdateManyMutationInput;
-
-export const PROFILE_SELECT = {
-  id: true,
-  name: true,
-  email: true,
-  role: true,
-  fatherName: true,
-  motherName: true,
-  permanentAddress: true,
-  presentAddress: true,
-  occupation: true,
-  mobileNumber: true,
-  nationalIdNumber: true,
-  nomineeName: true,
-  nomineeRelationship: true,
-  nomineeMobileNumber: true,
-  purchasedShareCount: true,
-  monthlyInstallmentAmountPaisa: true,
-  membershipNumber: true,
-  createdAt: true,
-  updatedAt: true,
-} satisfies Prisma.UserSelect;
+import { name } from 'nodemailer/lib/package-info.js';
+import { EmailDto } from './dto/email.dto';
 
 @Injectable()
 export class AuthService {
@@ -79,7 +47,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly config: ConfigService<EnvConfig, true>,
-  ) {}
+  ) { }
 
   async register(payload: RegisterDto) {
     const email = this.normalizeEmail(payload.email);
@@ -108,21 +76,24 @@ export class AuthService {
     const user = await this.usersRepository.findByEmail(
       this.normalizeEmail(payload.email),
     );
-    const matches = await bcrypt.compare(
+    const isPasswordMathches = await bcrypt.compare(
       payload.password,
       user?.password ?? this.dummyHash,
     );
-    if (!user || !matches) {
-      throw new UnauthorizedException('Invalid email or password');
+
+    if (!user) {
+      throw new UnauthorizedException('This email not found!');
     }
+    if (!isPasswordMathches) {
+      throw new UnauthorizedException('Incorrect password!');
+    }
+    const accessToken = this.jwtService.sign({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+    });
     return {
-      accessToken: this.jwtService.sign({
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        sessionVersion: user.sessionVersion ?? '',
-      }),
-      tokenType: 'Bearer',
+      accessToken,
       user: {
         id: user.id,
         name: user.name,
@@ -132,127 +103,121 @@ export class AuthService {
     };
   }
 
-  async getProfile(userId: string) {
+  async getMyProfile(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: PROFILE_SELECT,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        fatherName: true,
+        motherName: true,
+        permanentAddress: true,
+        presentAddress: true,
+        occupation: true,
+        mobileNumber: true,
+        nationalIdNumber: true,
+        nomineeRelationship: true,
+        nomineeMobileNumber: true,
+        createdAt: true,
+      },
     });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw new NotFoundException('User not found!');
     return user;
   }
 
   async updateProfile(userId: string, payload: UpdateProfileDto) {
-    return this.prisma.user.update({
+    const user = await this.usersRepository.findById(userId);
+    if (!user) throw new NotFoundException('User not found!');
+    const result = this.prisma.user.update({
       where: { id: userId },
       data: this.personalFields(payload),
-      select: PROFILE_SELECT,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        fatherName: true,
+        motherName: true,
+        permanentAddress: true,
+        presentAddress: true,
+        occupation: true,
+        mobileNumber: true,
+        nationalIdNumber: true,
+        nomineeRelationship: true,
+        nomineeMobileNumber: true,
+        createdAt: true,
+      },
     });
+    return result;
   }
 
   async adminUpdateProfile(userId: string, payload: AdminUpdateProfileDto) {
-    return this.prisma.user.update({
+    const user = await this.usersRepository.findById(userId);
+    if (!user) throw new NotFoundException('User not found!');
+    const result = this.prisma.user.update({
       where: { id: userId },
       data: {
         ...this.personalFields(payload),
         purchasedShareCount: payload.purchasedShareCount,
-        monthlyInstallmentAmountPaisa: payload.monthlyInstallmentAmountPaisa,
-        membershipNumber: payload.membershipNumber,
+        monthlyInstallmentAmount: payload.monthlyInstallmentAmount,
       },
-      select: PROFILE_SELECT,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        fatherName: true,
+        motherName: true,
+        permanentAddress: true,
+        presentAddress: true,
+        occupation: true,
+        mobileNumber: true,
+        nationalIdNumber: true,
+        nomineeRelationship: true,
+        nomineeMobileNumber: true,
+        createdAt: true,
+      },
     });
+    return result;
   }
 
   async changePassword(userId: string, payload: ChangePasswordDto) {
     const user = await this.usersRepository.findById(userId);
-    if (
-      !user ||
-      !(await bcrypt.compare(payload.currentPassword, user.password))
-    ) {
+    if (!user) {
+      throw new NotFoundException('User not found!');
+    }
+    const isPasswordMatches = await bcrypt.compare(
+      payload.currentPassword,
+      user.password,
+    );
+    if (!isPasswordMatches) {
       throw new UnauthorizedException('Current password is incorrect');
     }
+
     if (await bcrypt.compare(payload.newPassword, user.password)) {
       throw new BadRequestException(
         'New password must differ from the current password',
       );
     }
-    const changed = await this.prisma.user.updateMany({
-      where: { id: userId, password: user.password },
-      data: {
-        ...CLEAR_RECOVERY,
-        password: await bcrypt.hash(payload.newPassword, 12),
-        sessionVersion: randomUUID(),
-      },
-    });
-    if (changed.count !== 1)
-      throw new ConflictException('Password changed; please sign in again');
-    return { message: 'Password changed. Please sign in again.' };
-  }
-
-  async logout(userId: string) {
+    const hashedPassword = await bcrypt.hash(payload.newPassword, 12);
     await this.prisma.user.update({
       where: { id: userId },
-      data: { sessionVersion: randomUUID() },
-    });
-    return { message: 'Signed out from all devices.' };
-  }
-
-  async sendOtp(rawEmail: string) {
-    const email = this.normalizeEmail(rawEmail);
-    const response = { message: RECOVERY_MESSAGE };
-    const user = await this.usersRepository.findByEmail(email);
-    if (!user) return response;
-    const now = new Date();
-    const windowCutoff = new Date(now.getTime() - REQUEST_WINDOW_MS);
-    const freshWindow =
-      !user.resetRequestWindowAt || user.resetRequestWindowAt <= windowCutoff;
-    const otp = randomInt(100000, 1000000).toString();
-    const otpHash = this.hashOtp(email, otp);
-    // Conditional update makes cooldown and hourly quota shared across processes.
-    const reserved = await this.prisma.user.updateMany({
-      where: {
-        id: user.id,
-        password: user.password,
-        AND: [
-          {
-            OR: [
-              { resetOtpSentAt: null },
-              { resetOtpSentAt: { isSet: false } },
-              { resetOtpSentAt: { lte: new Date(now.getTime() - 60000) } },
-            ],
-          },
-          {
-            OR: [
-              { resetRequestWindowAt: null },
-              { resetRequestWindowAt: { isSet: false } },
-              { resetRequestWindowAt: { lte: windowCutoff } },
-              { resetRequestCount: { lt: 5 } },
-            ],
-          },
-        ],
-      },
       data: {
-        ...CLEAR_RECOVERY,
-        resetOtpHash: otpHash,
-        resetOtpExpiresAt: new Date(now.getTime() + OTP_TTL_MS),
-        resetOtpSentAt: now,
-        resetRequestWindowAt: freshWindow ? now : user.resetRequestWindowAt,
-        resetRequestCount: freshWindow ? 1 : (user.resetRequestCount ?? 0) + 1,
+        password: hashedPassword,
+        passwordUpdatedAt: new Date(),
       },
     });
-    if (reserved.count !== 1) return response;
-    try {
-      await this.mail.sendPasswordResetOtp(email, otp);
-    } catch {
-      // Do not reveal account existence or SMTP credentials through the API/logs.
-      this.logger.error(
-        'Password recovery email delivery failed. Check SMTP configuration.',
-      );
-      await this.prisma.user.updateMany({
-        where: { id: user.id, resetOtpHash: otpHash },
-        data: { resetOtpHash: null, resetOtpExpiresAt: null },
-      });
-    }
-    return response;
+
+    return { message: 'Password changed. Please sign in again.' };
+  }
+  async forgetPassword(payload: EmailDto) {
+    const email = this.normalizeEmail(payload.email);
+    const user = await this.usersRepository.findByEmail(email);
+    
+
+
   }
 
   async verifyOtp(payload: VerifyOtpDto) {
@@ -356,10 +321,11 @@ export class AuthService {
       nomineeMobileNumber: payload.nomineeMobileNumber,
     } satisfies Prisma.UserUpdateInput;
   }
-
+  // make email lowercase
   private normalizeEmail(email: string) {
     return email.trim().toLowerCase();
   }
+
   private hashOtp(email: string, otp: string) {
     return createHmac(
       'sha256',

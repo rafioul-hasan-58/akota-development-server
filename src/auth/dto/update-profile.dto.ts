@@ -97,6 +97,7 @@ export class UpdateProfileDto {
 }
 
 export class AdminUpdateProfileDto extends UpdateProfileDto {
+  // purchasedShareCount
   @ApiPropertyOptional({
     nullable: true,
     type: Number,
@@ -109,6 +110,7 @@ export class AdminUpdateProfileDto extends UpdateProfileDto {
   @Max(2147483647)
   purchasedShareCount?: number | null;
 
+  // monthlyInstallmentAmount
   @ApiPropertyOptional({
     nullable: true,
     type: Number,
@@ -119,16 +121,5 @@ export class AdminUpdateProfileDto extends UpdateProfileDto {
   @IsInt()
   @Min(0)
   @Max(2147483647)
-  monthlyInstallmentAmountPaisa?: number | null;
-
-  @ApiPropertyOptional({
-    nullable: true,
-    type: String,
-    description: 'Admin-managed membership number',
-  })
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
-  @MaxLength(50)
-  membershipNumber?: string | null;
+  monthlyInstallmentAmount?: number | null;
 }

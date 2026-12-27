@@ -14,26 +14,23 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  name      String
-  email     String   @unique
-  password  String
-  role      Role     @default(USER)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
+  id                       String    @id @default(auto()) @map("_id") @db.ObjectId
+  name                     String
+  email                    String    @unique
+  password                 String
+  role                     Role      @default(USER)
   // Applicant details. Existing name stores the applicant's English name.
-  fatherName       String?
-  motherName       String?
-  permanentAddress String?
-  presentAddress   String?
-  occupation       String?
-  mobileNumber     String?
-  nationalIdNumber String?
-
-  // Share purchase application. Money is stored in paisa (100 paisa = BDT 1).
-  purchasedShareCount           Int?
-  monthlyInstallmentAmountPaisa Int?
+  fatherName               String?
+  motherName               String?
+  permanentAddress         String?
+  presentAddress           String?
+  occupation               String?
+  mobileNumber             String?
+  nationalIdNumber         String?
+  passwordUpdatedAt        DateTime?
+  // Share deatils
+  purchasedShareCount      Int?
+  monthlyInstallmentAmount Int?
 
   // Nominee details.
   nomineeName         String?
@@ -42,21 +39,22 @@ model User {
 
   membershipNumber String?
 
-  // Rotated on password changes and logout to invalidate existing access tokens.
-  sessionVersion String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  otp       Otp?
+}
 
-  // Password recovery state. Never expose these fields in profile responses.
-  resetOtpHash         String?
-  resetOtpExpiresAt    DateTime?
-  resetOtpAttempts     Int?
-  resetOtpSentAt       DateTime?
-  resetRequestWindowAt DateTime?
-  resetRequestCount    Int?
-  resetTokenHash       String?
-  resetTokenExpiresAt  DateTime?
+model Otp {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @unique @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id])
+  otpCode   String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }
 
 enum Role {
   USER
   ADMIN
+  SUPER_ADMIN
 }
