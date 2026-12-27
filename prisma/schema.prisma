@@ -21,7 +21,29 @@ model User {
   role      Role     @default(USER)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  // Applicant details. Existing name stores the applicant's English name.
+  fatherName       String?
+  motherName       String?
+  permanentAddress String?
+  presentAddress   String?
+  occupation       String?
+  mobileNumber     String?
+  nationalIdNumber String?
+
+  // Share purchase application. Money is stored in paisa (100 paisa = BDT 1).
+  purchasedShareCount           Int?
+  monthlyInstallmentAmountPaisa Int?
+
+  // Nominee details.
+  nomineeName         String?
+  nomineeRelationship String?
+  nomineeMobileNumber String?
+
+  membershipNumber                String?
 }
+
+
 
 enum Role {
   USER
