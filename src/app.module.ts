@@ -7,6 +7,7 @@ import { validateConfig } from './config/env.schema';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './modules/users';
 import { HealthModule } from './health/health.module';
+import { WelcomeController } from './welcome.controller';
 
 @Module({
   imports: [
@@ -19,7 +20,7 @@ import { HealthModule } from './health/health.module';
     UsersModule,
     HealthModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, WelcomeController],
   providers: [AppService],
 })
 export class AppModule {}

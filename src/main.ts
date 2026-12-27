@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { ValidationPipe, VersioningType } from '@nestjs/common';
+import { RequestMethod, ValidationPipe, VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { EnvConfig } from './config/env.schema';
@@ -17,7 +17,9 @@ async function bootstrap() {
       logger,
     });
 
-    app.setGlobalPrefix(GLOBAL_PREFIX);
+    app.setGlobalPrefix(GLOBAL_PREFIX, {
+      exclude: [{ path: '/', method: RequestMethod.GET }],
+    });
 
     // Enable URI versioning (e.g. /api/v1/auth/login)
     app.enableVersioning({
