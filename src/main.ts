@@ -17,6 +17,12 @@ async function bootstrap() {
       logger,
     });
 
+    app.enableCors({
+      origin: ['http://localhost:3000', 'https://akota.sourob.com'],
+      methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    });
+
     app.setGlobalPrefix(GLOBAL_PREFIX, {
       exclude: [{ path: '/', method: RequestMethod.GET }],
     });
