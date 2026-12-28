@@ -9,5 +9,5 @@ export class EmailDto {
   )
   @IsEmail()
   @MaxLength(254)
-  email: string | undefined;
+  email: string;
 }

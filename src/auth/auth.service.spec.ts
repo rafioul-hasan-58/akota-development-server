@@ -37,7 +37,7 @@ describe('AuthService', () => {
       findUnique: jest.fn(),
     },
   };
-  const mail = { sendPasswordResetOtp: jest.fn() };
+  const mail = { sendPasswordResetOtp: jest.fn(), sendWelcomeEmail: jest.fn() };
   const jwt = { sign: jest.fn().mockReturnValue('access-token') };
   let service: AuthService;
   let user: User;
@@ -71,6 +71,7 @@ describe('AuthService', () => {
     repository.findById.mockResolvedValue(user);
     prisma.user.updateMany.mockResolvedValue({ count: 1 });
     mail.sendPasswordResetOtp.mockResolvedValue(undefined);
+    mail.sendWelcomeEmail.mockResolvedValue(undefined);
   });
 
   it('registers a normalized email and hashes the password', async () => {
@@ -92,6 +93,43 @@ describe('AuthService', () => {
     expect(data.name).toBe('Member');
     expect(data.password).not.toBe('password123');
     expect(await bcrypt.compare('password123', data.password)).toBe(true);
+    expect(mail.sendWelcomeEmail).toHaveBeenCalledWith(email, user.name);
+  });
+
+  it('keeps the created account when welcome delivery fails', async () => {
+    repository.findByEmail.mockResolvedValue(null);
+    repository.create.mockResolvedValue(user);
+    mail.sendWelcomeEmail.mockRejectedValue(new Error('SMTP unavailable'));
+    await expect(
+      service.register({ name: 'Member', email, password: 'password123' }),
+    ).resolves.toHaveProperty('id', user.id);
+  });
+
+  it.each([
+    { resetLastRequestedAt: new Date() },
+    { resetRequestWindowAt: new Date(), resetRequestCount: 5 },
+  ])('does not send when account limits apply: %p', async (change) => {
+    repository.findByEmail.mockResolvedValue({ ...user, ...change });
+    await service.sendOtp(email);
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
+    expect(mail.sendPasswordResetOtp).not.toHaveBeenCalled();
+  });
+
+  it('starts a new request window when the previous window expired', async () => {
+    repository.findByEmail.mockResolvedValue({
+      ...user,
+      resetRequestWindowAt: new Date(0),
+      resetRequestCount: 5,
+    });
+    await service.sendOtp(email);
+    expect(prisma.user.updateMany.mock.calls[0][0].data.resetRequestCount).toBe(
+      1,
+    );
+    expect(mail.sendPasswordResetOtp).toHaveBeenCalledWith(
+      email,
+      expect.any(String),
+      10,
+    );
   });
 
   it('rejects duplicate registration', async () => {

@@ -33,8 +33,15 @@ import {
   AdminUpdateProfileDto,
   UpdateProfileDto,
 } from './dto/update-profile.dto';
-import { name } from 'nodemailer/lib/package-info.js';
 import { EmailDto } from './dto/email.dto';
+import {
+  CLEAR_RECOVERY,
+  OTP_TTL_MS,
+  OTP_TTL_MINUTES,
+  RESET_RESEND_COOLDOWN_MS,
+  RESET_REQUEST_WINDOW_MS,
+  RESET_REQUEST_LIMIT,
+} from './recovery.constants';
 
 @Injectable()
 export class AuthService {
@@ -47,7 +54,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly config: ConfigService<EnvConfig, true>,
-  ) { }
+  ) {}
 
   async register(payload: RegisterDto) {
     const email = this.normalizeEmail(payload.email);
@@ -60,6 +67,11 @@ export class AuthService {
         email,
         password: await bcrypt.hash(payload.password, 12),
       });
+      try {
+        await this.mail.sendWelcomeEmail(user.email, user.name);
+      } catch {
+        this.logger.warn('Welcome email delivery failed');
+      }
       return { id: user.id, name: user.name, email: user.email };
     } catch (error) {
       if (
@@ -91,6 +103,7 @@ export class AuthService {
       id: user.id,
       email: user.email,
       role: user.role,
+      sessionVersion: user.sessionVersion ?? '',
     });
     return {
       accessToken,
@@ -101,6 +114,14 @@ export class AuthService {
         role: user.role,
       },
     };
+  }
+
+  async logout(userId: string) {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { sessionVersion: randomUUID() },
+    });
+    return { message: 'Signed out from all devices.' };
   }
 
   async getMyProfile(userId: string) {
@@ -202,22 +223,82 @@ export class AuthService {
       );
     }
     const hashedPassword = await bcrypt.hash(payload.newPassword, 12);
-    await this.prisma.user.update({
-      where: { id: userId },
+    const changed = await this.prisma.user.updateMany({
+      where: { id: userId, password: user.password },
       data: {
+        ...CLEAR_RECOVERY,
         password: hashedPassword,
         passwordUpdatedAt: new Date(),
+        sessionVersion: randomUUID(),
       },
     });
+    if (changed.count !== 1)
+      throw new BadRequestException('Password changed. Please try again.');
 
     return { message: 'Password changed. Please sign in again.' };
   }
   async forgetPassword(payload: EmailDto) {
-    const email = this.normalizeEmail(payload.email);
+    return this.sendOtp(payload.email);
+  }
+
+  async sendOtp(rawEmail: string) {
+    const response = {
+      message:
+        'If an account exists for this email, a password reset code will be sent.',
+    };
+    const email = this.normalizeEmail(rawEmail);
     const user = await this.usersRepository.findByEmail(email);
-    
-
-
+    if (!user) return response;
+    const now = new Date();
+    const activeWindow =
+      user.resetRequestWindowAt &&
+      now.getTime() - user.resetRequestWindowAt.getTime() <
+        RESET_REQUEST_WINDOW_MS;
+    if (
+      (user.resetLastRequestedAt &&
+        now.getTime() - user.resetLastRequestedAt.getTime() <
+          RESET_RESEND_COOLDOWN_MS) ||
+      (activeWindow && (user.resetRequestCount ?? 0) >= RESET_REQUEST_LIMIT)
+    )
+      return response;
+    const otp = randomInt(100000, 1000000).toString();
+    const hash = this.hashOtp(email, otp);
+    // Compare the snapshot atomically. MongoDB distinguishes missing fields from null.
+    const claimed = await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        password: user.password,
+        AND: [
+          user.resetLastRequestedAt
+            ? { resetLastRequestedAt: user.resetLastRequestedAt }
+            : {
+                OR: [
+                  { resetLastRequestedAt: null },
+                  { resetLastRequestedAt: { isSet: false } },
+                ],
+              },
+        ],
+      },
+      data: {
+        ...CLEAR_RECOVERY,
+        resetOtpHash: hash,
+        resetOtpExpiresAt: new Date(now.getTime() + OTP_TTL_MS),
+        resetLastRequestedAt: now,
+        resetRequestWindowAt: activeWindow ? user.resetRequestWindowAt : now,
+        resetRequestCount: activeWindow ? (user.resetRequestCount ?? 0) + 1 : 1,
+      },
+    });
+    if (claimed.count !== 1) return response;
+    try {
+      await this.mail.sendPasswordResetOtp(email, otp, OTP_TTL_MINUTES);
+    } catch {
+      this.logger.warn('Password reset email delivery failed');
+      await this.prisma.user.updateMany({
+        where: { id: user.id, resetOtpHash: hash, resetLastRequestedAt: now },
+        data: { resetOtpHash: null, resetOtpExpiresAt: null },
+      });
+    }
+    return response;
   }
 
   async verifyOtp(payload: VerifyOtpDto) {
@@ -295,6 +376,7 @@ export class AuthService {
       data: {
         ...CLEAR_RECOVERY,
         password: passwordHash,
+        passwordUpdatedAt: new Date(),
         sessionVersion: randomUUID(),
       },
     });

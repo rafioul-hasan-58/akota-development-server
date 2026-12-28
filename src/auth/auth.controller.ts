@@ -95,7 +95,7 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get your complete profile' })
   async me(@Req() request: AuthenticatedRequest) {
-    return { data: await this.authService.getProfile(request.user.id) };
+    return { data: await this.authService.getMyProfile(request.user.id) };
   }
 
   @Patch('profile')

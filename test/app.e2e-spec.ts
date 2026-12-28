@@ -22,15 +22,27 @@ describe('Authentication (MongoDB e2e, email mocked)', () => {
   let prisma: PrismaService;
   const email = `akota-e2e-${randomUUID()}@example.com`;
   const sendMail = jest
-    .fn<Promise<void>, [string, string]>()
+    .fn<
+      ReturnType<MailService['sendPasswordResetOtp']>,
+      Parameters<MailService['sendPasswordResetOtp']>
+    >()
     .mockResolvedValue(undefined);
+  const mail = {
+    sendPasswordResetOtp: sendMail,
+    sendWelcomeEmail: jest
+      .fn<
+        ReturnType<MailService['sendWelcomeEmail']>,
+        Parameters<MailService['sendWelcomeEmail']>
+      >()
+      .mockResolvedValue(undefined),
+  } satisfies Pick<MailService, 'sendPasswordResetOtp' | 'sendWelcomeEmail'>;
   let userId: string | undefined;
   jest.setTimeout(60000);
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(MailService)
-      .useValue({ sendPasswordResetOtp: sendMail })
+      .useValue(mail)
       .overrideGuard(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile();
@@ -211,7 +223,7 @@ describe('Authentication (MongoDB e2e, email mocked)', () => {
     await prisma.user.update({
       where: { id: userId },
       data: {
-        resetOtpSentAt: new Date(0),
+        resetLastRequestedAt: new Date(0),
         resetRequestWindowAt: new Date(),
         resetRequestCount: 4,
       },
@@ -223,7 +235,7 @@ describe('Authentication (MongoDB e2e, email mocked)', () => {
     const quotaOtp = sendMail.mock.calls[1][1];
     await prisma.user.update({
       where: { id: userId },
-      data: { resetOtpSentAt: new Date(0) },
+      data: { resetLastRequestedAt: new Date(0) },
     });
     await request(server)
       .post('/api/v1/auth/forgot-password')
@@ -261,7 +273,7 @@ describe('Authentication (MongoDB e2e, email mocked)', () => {
 
     await prisma.user.update({
       where: { id: userId },
-      data: { resetOtpSentAt: new Date(0) },
+      data: { resetLastRequestedAt: new Date(0) },
     });
     await request(server)
       .post('/api/v1/auth/send-otp')
