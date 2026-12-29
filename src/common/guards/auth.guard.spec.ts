@@ -51,6 +51,16 @@ describe('AuthGuard', () => {
     );
   });
 
+  it('rejects terminated accounts with a matching session version', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      sessionVersion: 'current',
+      status: 'TERMINATED',
+    });
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
+
   it('rejects invalidated sessions', async () => {
     prisma.user.findUnique.mockResolvedValue({ sessionVersion: 'rotated' });
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(

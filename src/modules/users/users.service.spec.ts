@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ACTIVE_USER, USER_PROFILE_SELECT } from './user-access';
+import {
+  ACTIVE_USER,
+  NOT_DELETED_USER,
+  USER_PROFILE_SELECT,
+} from './user-access';
 import { ListUsersQuery, UserStatus } from './user-management.dto';
 import { UsersService } from './users.service';
 
@@ -133,7 +137,7 @@ describe('User management', () => {
     expect(args.where).toEqual({
       id: member.id,
       role: Role.ADMIN,
-      AND: [ACTIVE_USER],
+      AND: [NOT_DELETED_USER],
     });
     expect(args.data).toMatchObject({ name: 'Updated', nomineeName: null });
     expect(args.data).not.toHaveProperty('role');
@@ -184,7 +188,7 @@ describe('User management', () => {
     expect(args.where).toEqual({
       id: member.id,
       role: Role.USER,
-      AND: [ACTIVE_USER],
+      AND: [NOT_DELETED_USER],
     });
     expect(args.data).toMatchObject({
       deletedBy: admin.id,

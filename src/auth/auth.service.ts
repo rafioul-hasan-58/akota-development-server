@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { Prisma } from '@prisma/client';
+import { Prisma, UserStatus } from '@prisma/client';
 import {
   createHash,
   createHmac,
@@ -36,6 +36,7 @@ import {
 import { EmailDto } from './dto/email.dto';
 import {
   ACTIVE_USER,
+  NOT_DELETED_USER,
   assertUserAccess,
   UserActor,
 } from '../modules/users/user-access';
@@ -103,7 +104,12 @@ export class AuthService {
       user?.password ?? this.dummyHash,
     );
 
-    if (!user || user.deletedAt || !isPasswordMatches) {
+    if (
+      !user ||
+      user.deletedAt ||
+      user.status === UserStatus.TERMINATED ||
+      !isPasswordMatches
+    ) {
       throw new UnauthorizedException('Invalid email or password');
     }
     const accessToken = this.jwtService.sign({
@@ -119,6 +125,7 @@ export class AuthService {
         name: user.name,
         email: user.email,
         role: user.role,
+        status: user.status ?? UserStatus.ACTIVE,
       },
     };
   }
@@ -139,6 +146,7 @@ export class AuthService {
         name: true,
         email: true,
         role: true,
+        status: true,
         fatherName: true,
         motherName: true,
         permanentAddress: true,
@@ -170,6 +178,7 @@ export class AuthService {
         name: true,
         email: true,
         role: true,
+        status: true,
         fatherName: true,
         motherName: true,
         permanentAddress: true,
@@ -200,7 +209,7 @@ export class AuthService {
     if (user.deletedAt)
       throw new ConflictException('Deleted users cannot be updated');
     const result = this.prisma.user.update({
-      where: { id: userId, role: user.role, AND: [ACTIVE_USER] },
+      where: { id: userId, role: user.role, AND: [NOT_DELETED_USER] },
       data: {
         ...this.personalFields(payload),
         purchasedShareCount: payload.purchasedShareCount,
@@ -211,6 +220,7 @@ export class AuthService {
         name: true,
         email: true,
         role: true,
+        status: true,
         fatherName: true,
         motherName: true,
         permanentAddress: true,
@@ -274,7 +284,8 @@ export class AuthService {
     };
     const email = this.normalizeEmail(rawEmail);
     const user = await this.usersRepository.findByEmail(email);
-    if (!user || user.deletedAt) return response;
+    if (!user || user.deletedAt || user.status === UserStatus.TERMINATED)
+      return response;
     const now = new Date();
     const activeWindow =
       user.resetRequestWindowAt &&
@@ -335,6 +346,7 @@ export class AuthService {
     if (
       !user?.resetOtpHash ||
       user.deletedAt ||
+      user.status === UserStatus.TERMINATED ||
       !user.resetOtpExpiresAt ||
       user.resetOtpExpiresAt <= now ||
       (user.resetOtpAttempts ?? 0) >= 5
@@ -384,6 +396,7 @@ export class AuthService {
     if (
       !user?.resetTokenHash ||
       user.deletedAt ||
+      user.status === UserStatus.TERMINATED ||
       !user.resetTokenExpiresAt ||
       user.resetTokenExpiresAt <= new Date() ||
       !this.equalHash(user.resetTokenHash, tokenHash)

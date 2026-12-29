@@ -10,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { Role } from '@prisma/client';
+import { Role, UserStatus as AccountStatus } from '@prisma/client';
 
 export class UserIdParams {
   @IsMongoId()
@@ -20,8 +20,15 @@ export class UserIdParams {
 
 export enum UserStatus {
   ACTIVE = 'ACTIVE',
+  TERMINATED = 'TERMINATED',
   DELETED = 'DELETED',
   ALL = 'ALL',
+}
+
+export class UpdateUserStatusDto {
+  @IsEnum(AccountStatus)
+  @ApiProperty({ enum: AccountStatus, example: AccountStatus.TERMINATED })
+  status: AccountStatus;
 }
 
 export class ListUsersQuery {

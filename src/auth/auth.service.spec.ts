@@ -241,29 +241,32 @@ describe('AuthService', () => {
     expect(input.data.resetOtpAttempts).toBe(0);
   });
 
-  it('blocks login and recovery for soft-deleted accounts', async () => {
-    repository.findByEmail.mockResolvedValue({
-      ...user,
-      deletedAt: new Date(),
-    });
-    await expect(
-      service.login({ email, password: 'password123' }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
-    await service.sendOtp(email);
-    await expect(service.verifyOtp({ email, otp })).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
-    await expect(
-      service.resetPassword({
-        email,
-        resetToken: 'a'.repeat(64),
-        newPassword: 'new-password',
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    expect(jwt.sign).not.toHaveBeenCalled();
-    expect(mail.sendPasswordResetOtp).not.toHaveBeenCalled();
-    expect(prisma.user.updateMany).not.toHaveBeenCalled();
-  });
+  it.each([{ deletedAt: new Date() }, { status: 'TERMINATED' as const }])(
+    'blocks login and recovery for unavailable accounts: %p',
+    async (change) => {
+      repository.findByEmail.mockResolvedValue({
+        ...user,
+        ...change,
+      });
+      await expect(
+        service.login({ email, password: 'password123' }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      await service.sendOtp(email);
+      await expect(service.verifyOtp({ email, otp })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(
+        service.resetPassword({
+          email,
+          resetToken: 'a'.repeat(64),
+          newPassword: 'new-password',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(jwt.sign).not.toHaveBeenCalled();
+      expect(mail.sendPasswordResetOtp).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
+    },
+  );
 
   it('returns the same response for absent and cooldown-limited accounts', async () => {
     repository.findByEmail.mockResolvedValue(null);

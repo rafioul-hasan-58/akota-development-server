@@ -1,10 +1,22 @@
 import { ForbiddenException } from '@nestjs/common';
-import { Prisma, Role } from '@prisma/client';
+import { Prisma, Role, UserStatus } from '@prisma/client';
 
 export type UserActor = { id: string; role: Role };
 // MongoDB distinguishes missing fields on existing accounts from explicit null.
-export const ACTIVE_USER: Prisma.UserWhereInput = {
+export const NOT_DELETED_USER: Prisma.UserWhereInput = {
   OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }],
+};
+export const ACTIVE_USER: Prisma.UserWhereInput = {
+  AND: [
+    NOT_DELETED_USER,
+    {
+      OR: [
+        { status: UserStatus.ACTIVE },
+        { status: null },
+        { status: { isSet: false } },
+      ],
+    },
+  ],
 };
 
 export function visibleUsers(actor: UserActor): Prisma.UserWhereInput {
@@ -39,6 +51,7 @@ export const USER_PROFILE_SELECT = {
   name: true,
   email: true,
   role: true,
+  status: true,
   membershipNumber: true,
   fatherName: true,
   motherName: true,

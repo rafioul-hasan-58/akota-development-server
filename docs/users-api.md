@@ -7,9 +7,12 @@ Base URL: `/api/v1/users`. Requires a Bearer token and an ADMIN or SUPER_ADMIN r
 | GET    | `/users?page=1&limit=20&search=rafi&status=ACTIVE` | Paginated list; search name, email, mobile or membership number   |
 | GET    | `/users/:id`                                       | Complete member profile, including nominee/share/deletion details |
 | PATCH  | `/users/:id`                                       | Update personal, nominee, share count and installment fields      |
+| PATCH  | `/users/:id/status`                                | Set ACTIVE or TERMINATED; invalidate existing sessions            |
 | DELETE | `/users/:id`                                       | Soft-delete/deactivate; retain user and financial records         |
 
-The paths in the table are relative to `/api/v1`. List query parameters: `page` (default 1), `limit` (default 20, maximum 100), `search`, `role` (USER/ADMIN/SUPER_ADMIN) and `status` (ACTIVE/DELETED/ALL, default ACTIVE). `data` contains `items`, `total`, `page`, `limit`, and `totalPages`. Filtering by role never expands the caller's permissions.
+The paths in the table are relative to `/api/v1`. List query parameters: `page` (default 1), `limit` (default 20, maximum 100), `search`, `role` (USER/ADMIN/SUPER_ADMIN) and `status` (ACTIVE/TERMINATED/DELETED/ALL, default ACTIVE). `data` contains `items`, `total`, `page`, `limit`, and `totalPages`. Filtering by role never expands the caller's permissions.
+
+For status changes, send `{ "status": "TERMINATED" }` or `{ "status": "ACTIVE" }` to the dedicated status endpoint. Admins can change members; super admins can also change admins. Self-status changes, super-admin status changes and changes to deleted accounts are forbidden. Termination blocks access; reactivation requires a new login. Both preserve financial records. The full updated profile is returned in `data`. See [the client integration guide](users-client-guide.md) for UI behavior, TypeScript examples and error handling.
 
 Admins can list, read and update ordinary members and their own profile, and delete ordinary members. Super admins can list/read all users, update members/admins and their own profile, and delete members/admins. Neither role can delete itself or a super admin. Editing another super admin is forbidden. Ordinary users have no access to these endpoints.
 

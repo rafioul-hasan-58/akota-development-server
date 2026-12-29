@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { Role } from '@prisma/client';
+import { Role, UserStatus } from '@prisma/client';
 import { Request } from 'express';
 import { ROLES_KEY } from '../../core/constants';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -74,11 +74,13 @@ export class AuthGuard implements CanActivate {
           role: true,
           sessionVersion: true,
           deletedAt: true,
+          status: true,
         },
       });
       if (
         !user ||
         user.deletedAt ||
+        user.status === UserStatus.TERMINATED ||
         (user.sessionVersion ?? '') !== payload.sessionVersion
       ) {
         throw new UnauthorizedException('Session expired');

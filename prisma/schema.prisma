@@ -14,13 +14,15 @@ datasource db {
 }
 
 model User {
-  id                       String    @id @default(auto()) @map("_id") @db.ObjectId
+  id                       String     @id @default(auto()) @map("_id") @db.ObjectId
   name                     String
-  email                    String    @unique
+  email                    String     @unique
   password                 String
-  role                     Role      @default(USER)
+  role                     Role       @default(USER)
+  // Nullable for legacy MongoDB documents; APIs normalize missing/null to ACTIVE.
+  status                   UserStatus? @default(ACTIVE)
   deletedAt                DateTime?
-  deletedBy                String?   @db.ObjectId
+  deletedBy                String?    @db.ObjectId
   // Applicant details. Existing name stores the applicant's English name.
   fatherName               String?
   motherName               String?
@@ -153,4 +155,9 @@ enum Role {
   USER
   ADMIN
   SUPER_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  TERMINATED
 }

@@ -15,7 +15,11 @@ import type { Request } from 'express';
 import { AuthGuard, JwtPayload } from '../../common/guards/auth.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AdminUpdateProfileDto } from '../../auth/dto/update-profile.dto';
-import { ListUsersQuery, UserIdParams } from './user-management.dto';
+import {
+  ListUsersQuery,
+  UserIdParams,
+  UpdateUserStatusDto,
+} from './user-management.dto';
 import { UsersService } from './users.service';
 
 type AuthenticatedRequest = Request & { user: JwtPayload };
@@ -60,6 +64,23 @@ export class UsersController {
     return {
       message: 'User updated',
       data: await this.users.update(req.user, params.id, dto),
+    };
+  }
+
+  @Patch(':id/status')
+  @ApiOperation({
+    summary: 'Activate or terminate a user account',
+    description:
+      'Terminates access and invalidates sessions. Reactivation requires a fresh login. Self-status changes, super-admin status changes and changes to deleted accounts are forbidden.',
+  })
+  async updateStatus(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: UserIdParams,
+    @Body() dto: UpdateUserStatusDto,
+  ) {
+    return {
+      message: 'User status updated',
+      data: await this.users.updateStatus(req.user, params.id, dto),
     };
   }
 

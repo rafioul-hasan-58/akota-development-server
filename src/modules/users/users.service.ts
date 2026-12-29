@@ -5,14 +5,19 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Role } from '@prisma/client';
+import { Prisma, Role, UserStatus as AccountStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdminUpdateProfileDto } from '../../auth/dto/update-profile.dto';
 import { CLEAR_RECOVERY } from '../../auth/recovery.constants';
-import { ListUsersQuery, UserStatus } from './user-management.dto';
+import {
+  ListUsersQuery,
+  UserStatus,
+  UpdateUserStatusDto,
+} from './user-management.dto';
 import {
   ACTIVE_USER,
+  NOT_DELETED_USER,
   assertUserAccess,
   UserActor,
   USER_PROFILE_SELECT,
@@ -26,6 +31,10 @@ export class UsersService {
   async list(actor: UserActor, query: ListUsersQuery) {
     const filters: Prisma.UserWhereInput[] = [visibleUsers(actor)];
     if (query.status === UserStatus.ACTIVE) filters.push(ACTIVE_USER);
+    if (query.status === UserStatus.TERMINATED)
+      filters.push({
+        AND: [NOT_DELETED_USER, { status: AccountStatus.TERMINATED }],
+      });
     if (query.status === UserStatus.DELETED)
       filters.push({ deletedAt: { not: null } });
     if (query.role) filters.push({ role: query.role });
@@ -47,6 +56,7 @@ export class UsersService {
           name: true,
           email: true,
           role: true,
+          status: true,
           membershipNumber: true,
           mobileNumber: true,
           purchasedShareCount: true,
@@ -62,7 +72,10 @@ export class UsersService {
       this.prisma.user.count({ where }),
     ]);
     return {
-      items,
+      items: items.map((user) => ({
+        ...user,
+        status: user.status ?? AccountStatus.ACTIVE,
+      })),
       total,
       page: query.page,
       limit: query.limit,
@@ -77,7 +90,7 @@ export class UsersService {
     });
     if (!user) throw new NotFoundException('User not found');
     assertUserAccess(actor, user);
-    return user;
+    return { ...user, status: user.status ?? AccountStatus.ACTIVE };
   }
 
   async update(actor: UserActor, id: string, dto: AdminUpdateProfileDto) {
@@ -104,11 +117,12 @@ export class UsersService {
       monthlyInstallmentAmount: dto.monthlyInstallmentAmount,
     } satisfies Prisma.UserUpdateInput;
     try {
-      return await this.prisma.user.update({
-        where: { id, role: user.role, AND: [ACTIVE_USER] },
+      const updated = await this.prisma.user.update({
+        where: { id, role: user.role, AND: [NOT_DELETED_USER] },
         data,
         select: USER_PROFILE_SELECT,
       });
+      return { ...updated, status: updated.status ?? AccountStatus.ACTIVE };
     } catch (error) {
       this.rethrowUpdate(error);
     }
@@ -129,7 +143,7 @@ export class UsersService {
       };
     try {
       return await this.prisma.user.update({
-        where: { id, role: user.role, AND: [ACTIVE_USER] },
+        where: { id, role: user.role, AND: [NOT_DELETED_USER] },
         data: {
           deletedAt: new Date(),
           deletedBy: actor.id,
@@ -137,6 +151,44 @@ export class UsersService {
           ...CLEAR_RECOVERY,
         },
         select: { id: true, deletedAt: true, deletedBy: true },
+      });
+    } catch (error) {
+      this.rethrowUpdate(error);
+    }
+  }
+
+  async updateStatus(actor: UserActor, id: string, dto: UpdateUserStatusDto) {
+    const user = await this.get(actor, id);
+    assertUserAccess(actor, user, true);
+    if (actor.id === id)
+      throw new ForbiddenException('You cannot change your own account status');
+    if (user.role === Role.SUPER_ADMIN)
+      throw new ForbiddenException('Super admin status cannot be changed');
+    if (user.deletedAt)
+      throw new ConflictException(
+        'Deleted users cannot be reactivated through status updates',
+      );
+    const currentStatus = user.status ?? AccountStatus.ACTIVE;
+    if (currentStatus === dto.status) return user;
+    const statusSnapshot: Prisma.UserWhereInput =
+      currentStatus === AccountStatus.ACTIVE
+        ? {
+            OR: [
+              { status: AccountStatus.ACTIVE },
+              { status: null },
+              { status: { isSet: false } },
+            ],
+          }
+        : { status: currentStatus };
+    try {
+      return await this.prisma.user.update({
+        where: { id, role: user.role, AND: [NOT_DELETED_USER, statusSnapshot] },
+        data: {
+          status: dto.status,
+          sessionVersion: randomUUID(),
+          ...CLEAR_RECOVERY,
+        },
+        select: USER_PROFILE_SELECT,
       });
     } catch (error) {
       this.rethrowUpdate(error);

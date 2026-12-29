@@ -23,6 +23,7 @@ describe('User management HTTP endpoints', () => {
     get: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    updateStatus: jest.fn(),
   };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -59,6 +60,70 @@ describe('User management HTTP endpoints', () => {
     service.get.mockResolvedValue({ id: targetId });
     service.update.mockResolvedValue({ id: targetId });
     service.delete.mockResolvedValue({ id: targetId });
+  });
+
+  it.each(['ADMIN', 'SUPER_ADMIN'])(
+    'allows %s to use the status endpoint',
+    async (role) => {
+      prisma.user.findUnique.mockResolvedValue({ ...actor, role });
+      service.updateStatus.mockResolvedValue({
+        id: targetId,
+        status: 'TERMINATED',
+      });
+      const response = await request(app.getHttpServer())
+        .patch(`/users/${targetId}/status`)
+        .set('Authorization', 'Bearer test')
+        .send({ status: 'TERMINATED' })
+        .expect(200);
+      expect(response.body).toEqual({
+        message: 'User status updated',
+        data: { id: targetId, status: 'TERMINATED' },
+      });
+      expect(service.updateStatus).toHaveBeenCalledWith(
+        { ...actor, role },
+        targetId,
+        { status: 'TERMINATED' },
+      );
+    },
+  );
+  it.each([
+    {},
+    { status: 'INACTIVE' },
+    { status: 'DELETED' },
+    { status: null },
+    { status: 'ACTIVE', role: 'ADMIN' },
+  ])('rejects invalid status payload %p', async (body) => {
+    await request(app.getHttpServer())
+      .patch(`/users/${targetId}/status`)
+      .set('Authorization', 'Bearer test')
+      .send(body)
+      .expect(400);
+    expect(service.updateStatus).not.toHaveBeenCalled();
+  });
+  it('rejects status edits through the profile route', async () => {
+    await request(app.getHttpServer())
+      .patch(`/users/${targetId}`)
+      .set('Authorization', 'Bearer test')
+      .send({ status: 'TERMINATED' })
+      .expect(400);
+  });
+  it('blocks terminated admins and ordinary members from changing status', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      ...actor,
+      status: 'TERMINATED',
+    });
+    await request(app.getHttpServer())
+      .patch(`/users/${targetId}/status`)
+      .set('Authorization', 'Bearer test')
+      .send({ status: 'ACTIVE' })
+      .expect(401);
+    prisma.user.findUnique.mockResolvedValue({ ...actor, role: 'USER' });
+    await request(app.getHttpServer())
+      .patch(`/users/${targetId}/status`)
+      .set('Authorization', 'Bearer test')
+      .send({ status: 'ACTIVE' })
+      .expect(403);
+    expect(service.updateStatus).not.toHaveBeenCalled();
   });
   it.each(['ADMIN', 'SUPER_ADMIN'])(
     'allows %s to list, read, update and delete',
