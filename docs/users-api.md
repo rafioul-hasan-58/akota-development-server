@@ -1,39 +1,18 @@
-# Admin user management
+# User API
 
-Base URL: `/api/v1/users`. Requires a Bearer token and an ADMIN or SUPER_ADMIN role. Swagger: `/api/docs`. Responses follow the existing `{ success, statusCode, message?, data, timestamp }` envelope.
+Routes use /api/v1 and the existing response envelope. All /users routes require ADMIN or SUPER_ADMIN. Administrators can manage members and their own profile; super admins can manage admins. Another super admin cannot be edited.
 
-| Method | Path                                               | Behavior                                                          |
-| ------ | -------------------------------------------------- | ----------------------------------------------------------------- |
-| GET    | `/users?page=1&limit=20&search=rafi&status=ACTIVE` | Paginated list; search name, email, mobile or membership number   |
-| GET    | `/users/:id`                                       | Complete member profile, including nominee/share/deletion details |
-| PATCH  | `/users/:id`                                       | Update personal, nominee, share count and installment fields      |
-| PATCH  | `/users/:id/status`                                | Set ACTIVE or TERMINATED; invalidate existing sessions            |
-| DELETE | `/users/:id`                                       | Soft-delete/deactivate; retain user and financial records         |
+| Method | Route | Behavior |
+| --- | --- | --- |
+| GET | /users | Paginated list with search, role, status, page and limit |
+| GET | /users/:id | Safe profile |
+| PATCH | /users/:id | Update personal fields and shares |
+| PATCH | /users/:id/status | ACTIVE or TERMINATED |
 
-The paths in the table are relative to `/api/v1`. List query parameters: `page` (default 1), `limit` (default 20, maximum 100), `search`, `role` (USER/ADMIN/SUPER_ADMIN) and `status` (ACTIVE/TERMINATED/DELETED/ALL, default ACTIVE). `data` contains `items`, `total`, `page`, `limit`, and `totalPages`. Filtering by role never expands the caller's permissions.
+Status defaults to ACTIVE in the list; ALL includes active and terminated accounts. Limit is 1–100. Search matches name, email, membership number and mobile number.
 
-For status changes, send `{ "status": "TERMINATED" }` or `{ "status": "ACTIVE" }` to the dedicated status endpoint. Admins can change members; super admins can also change admins. Self-status changes, super-admin status changes and changes to deleted accounts are forbidden. Termination blocks access; reactivation requires a new login. Both preserve financial records. The full updated profile is returned in `data`. See [the client integration guide](users-client-guide.md) for UI behavior, TypeScript examples and error handling.
+Personal fields: name, fatherName, motherName, address, occupation, mobileNumber, nationalIdNumber, nomineeName, nomineePhone. Optional text can be cleared with null. Name cannot be null. Admins may also edit shares, an integer from 0 through 2147483647; null is invalid. Payments require at least one share and an amount within Prisma Int bounds.
 
-Admins can list, read and update ordinary members and their own profile, and delete ordinary members. Super admins can list/read all users, update members/admins and their own profile, and delete members/admins. Neither role can delete itself or a super admin. Editing another super admin is forbidden. Ordinary users have no access to these endpoints.
+Responses contain id, name, email, role, status, membershipNumber, the personal fields, shares and createdAt. Password and OTP are never returned. Email, role and membershipNumber are read-only here. Status is non-null and changed only through its dedicated route.
 
-Example update:
-
-```json
-{
-  "name": "Updated Member",
-  "mobileNumber": "+8801712345678",
-  "nomineeName": "Nominee Name",
-  "purchasedShareCount": 3,
-  "monthlyInstallmentAmount": 600000
-}
-```
-
-The existing `AdminUpdateProfileDto` defines supported fields. Optional nullable fields can be cleared with null; name cannot be null. Empty updates are rejected. Money is in paisa. Updating profile shares does not change deposit schedules: use the deposit account endpoint to schedule an effective month, as documented in [deposits-api.md](deposits-api.md).
-
-Email, role, password, membership number and deletion fields cannot be assigned through PATCH. Password hashes, recovery credentials, OTPs and session versions are never included in these responses. The older `PATCH /api/v1/auth/users/:id/profile` endpoint remains available and follows the same target-role/deletion restrictions.
-
-DELETE returns `{ id, deletedAt, deletedBy }` inside `data`. Repeating deletion returns the original details. Deletion immediately blocks new logins and authenticated requests, rotates sessionVersion and clears recovery credentials. Email and membership number remain reserved. Deleted users are excluded from the default user list and deposit member selector, but can be found with status=DELETED or ALL and read by authorized admins.
-
-Deactivation revokes account access; it does not cancel the deposit contract, waive outstanding dues, stop future obligations, erase receipts or remove admin access to financial history. No restore or hard-delete endpoint is included.
-
-The nullable `deletedAt` and `deletedBy` fields are backward compatible with existing MongoDB documents: missing deletedAt is treated as active. Regenerate Prisma Client after schema updates. The live database has not been altered by this implementation. Follow the deposit rollout guide before pushing the combined schema, especially if legacy deposits exist.
+There is no user-delete endpoint. Termination preserves the account and financial history and blocks authentication. Self-status changes and super-admin status changes are forbidden. Status changes clear recovery codes. With no persisted session revocation state, reactivation can make an unexpired token usable again; a password change invalidates it permanently.

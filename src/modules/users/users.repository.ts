@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { User, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { IBaseRepository } from '../../core/repositories/base.repository.interface';
@@ -13,8 +13,22 @@ export class UsersRepository implements IBaseRepository<
   constructor(private readonly prisma: PrismaService) {}
 
   async create(data: Prisma.UserCreateInput): Promise<User> {
-    const membershipNumber = await nextMembershipNumber(this.prisma);
-    return this.prisma.user.create({ data: { ...data, membershipNumber } });
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const membershipNumber = await nextMembershipNumber(this.prisma);
+      try {
+        return await this.prisma.user.create({
+          data: { ...data, membershipNumber },
+        });
+      } catch (error) {
+        if (
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== 'P2002'
+        )
+          throw error;
+        if (await this.findByEmail(data.email)) throw error;
+      }
+    }
+    throw new ConflictException('Registration is busy. Please retry.');
   }
 
   async findAll(): Promise<User[]> {

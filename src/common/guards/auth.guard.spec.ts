@@ -1,3 +1,6 @@
+import { ConfigService } from '@nestjs/config';
+import { EnvConfig } from '../../config/env.schema';
+import { credentialTag } from '../../auth/credential-tag';
 import {
   ExecutionContext,
   UnauthorizedException,
@@ -24,6 +27,7 @@ describe('AuthGuard', () => {
     jwt as unknown as JwtService,
     reflector as unknown as Reflector,
     prisma as unknown as PrismaService,
+    { get: () => 'secret' } as unknown as ConfigService<EnvConfig, true>,
   );
 
   beforeEach(() => {
@@ -33,13 +37,17 @@ describe('AuthGuard', () => {
     jwt.verifyAsync.mockResolvedValue({
       id: '507f1f77bcf86cd799439011',
       role: 'ADMIN',
-      sessionVersion: 'current',
+      credential: credentialTag('hash', 'secret'),
+      password: 'hash',
+      status: 'ACTIVE',
     });
     prisma.user.findUnique.mockResolvedValue({
       id: '507f1f77bcf86cd799439011',
       email: 'member@example.com',
       role: 'USER',
-      sessionVersion: 'current',
+      credential: credentialTag('hash', 'secret'),
+      password: 'hash',
+      status: 'ACTIVE',
     });
     reflector.getAllAndOverride.mockReturnValue(undefined);
   });
@@ -51,9 +59,10 @@ describe('AuthGuard', () => {
     );
   });
 
-  it('rejects terminated accounts with a matching session version', async () => {
+  it('rejects terminated accounts with a matching credential', async () => {
     prisma.user.findUnique.mockResolvedValue({
-      sessionVersion: 'current',
+      credential: credentialTag('hash', 'secret'),
+      password: 'hash',
       status: 'TERMINATED',
     });
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
@@ -62,7 +71,11 @@ describe('AuthGuard', () => {
   });
 
   it('rejects invalidated sessions', async () => {
-    prisma.user.findUnique.mockResolvedValue({ sessionVersion: 'rotated' });
+    prisma.user.findUnique.mockResolvedValue({
+      credential: 'rotated',
+      password: 'changed',
+      status: 'ACTIVE',
+    });
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
@@ -70,16 +83,6 @@ describe('AuthGuard', () => {
 
   it('rejects deleted users', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
-    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
-  });
-
-  it('rejects soft-deleted users even with a matching session', async () => {
-    prisma.user.findUnique.mockResolvedValue({
-      sessionVersion: 'current',
-      deletedAt: new Date(),
-    });
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
@@ -95,7 +98,10 @@ describe('AuthGuard', () => {
   it('attaches the current authenticated user', async () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(request.user).toEqual(
-      expect.objectContaining({ role: 'USER', sessionVersion: 'current' }),
+      expect.objectContaining({
+        role: 'USER',
+        credential: credentialTag('hash', 'secret'),
+      }),
     );
   });
 });

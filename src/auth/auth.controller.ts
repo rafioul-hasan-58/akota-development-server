@@ -121,7 +121,7 @@ export class AuthController {
   @Roles(Role.ADMIN, Role.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Admin: update member profile, shares, and installment amount',
+    summary: 'Admin: update member profile and shares',
     description:
       'Membership numbers are generated during registration and cannot be edited.',
   })
@@ -163,7 +163,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Request a password reset OTP by email',
     description:
-      'Code expires in 10 minutes. 60-second resend cooldown; maximum 5 emails per account per hour. Response does not disclose account existence.',
+      'Code expires in 10 minutes. 60-second resend cooldown and request throttling. Response does not disclose account existence.',
   })
   forgotPassword(@Body() dto: EmailDto) {
     return this.authService.sendOtp(dto.email);
@@ -174,8 +174,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({
     summary: 'Send or resend a password reset OTP',
-    description:
-      'Same recovery flow and shared account limits as forgot-password.',
+    description: 'Same recovery flow and request limits as forgot-password.',
   })
   sendOtp(@Body() dto: EmailDto) {
     return this.authService.sendOtp(dto.email);
@@ -213,10 +212,11 @@ export class AuthController {
   @UseGuards(AuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Sign out from all devices',
-    description: 'Invalidates all current access tokens for this account.',
+    summary: 'Sign out on this device',
+    description:
+      'The client must remove its access token. Other devices remain signed in.',
   })
-  logout(@Req() request: AuthenticatedRequest) {
-    return this.authService.logout(request.user.id);
+  logout() {
+    return this.authService.logout();
   }
 }

@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   Param,
   Patch,
@@ -34,8 +33,7 @@ export class UsersController {
 
   @Get()
   @ApiOperation({
-    summary:
-      'List users with pagination, search, role and deletion-status filters',
+    summary: 'List users with pagination, search, role and status filters',
   })
   list(@Req() req: AuthenticatedRequest, @Query() query: ListUsersQuery) {
     return this.users.list(req.user, query);
@@ -54,7 +52,7 @@ export class UsersController {
   @ApiOperation({
     summary: 'Update personal, nominee and share fields',
     description:
-      'Email, role, password, membership number and deletion fields cannot be changed here. Deposit schedules remain unchanged.',
+      'Email, role, password and membership number cannot be changed here. Saved payments retain their original shares.',
   })
   async update(
     @Req() req: AuthenticatedRequest,
@@ -71,7 +69,7 @@ export class UsersController {
   @ApiOperation({
     summary: 'Activate or terminate a user account',
     description:
-      'Terminates access and invalidates sessions. Reactivation requires a fresh login. Self-status changes, super-admin status changes and changes to deleted accounts are forbidden.',
+      'Terminated accounts cannot authenticate. Self-status changes and super-admin status changes are forbidden.',
   })
   async updateStatus(
     @Req() req: AuthenticatedRequest,
@@ -81,22 +79,6 @@ export class UsersController {
     return {
       message: 'User status updated',
       data: await this.users.updateStatus(req.user, params.id, dto),
-    };
-  }
-
-  @Delete(':id')
-  @ApiOperation({
-    summary: 'Soft-delete a user and invalidate their sessions',
-    description:
-      'Preserves financial records. Self-deletion and deletion of super admins are forbidden. Repeating the request returns the existing deletion details.',
-  })
-  async delete(
-    @Req() req: AuthenticatedRequest,
-    @Param() params: UserIdParams,
-  ) {
-    return {
-      message: 'User deactivated; financial history preserved',
-      data: await this.users.delete(req.user, params.id),
     };
   }
 }

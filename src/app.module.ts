@@ -8,7 +8,7 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './modules/users';
 import { HealthModule } from './health/health.module';
 import { WelcomeController } from './welcome.controller';
-import { DepositsModule } from './modules/deposits/deposits.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 import { UsersManagementModule } from './modules/users/users-management.module';
 
 @Module({
@@ -21,7 +21,7 @@ import { UsersManagementModule } from './modules/users/users-management.module';
     AuthModule,
     UsersModule,
     HealthModule,
-    DepositsModule,
+    PaymentsModule,
     UsersManagementModule,
   ],
   controllers: [AppController, WelcomeController],

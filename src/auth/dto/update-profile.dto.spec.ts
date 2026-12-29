@@ -1,7 +1,6 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { AdminUpdateProfileDto, UpdateProfileDto } from './update-profile.dto';
-
-describe('Profile request validation', () => {
+describe('Profile validation', () => {
   const pipe = new ValidationPipe({
     transform: true,
     whitelist: true,
@@ -12,46 +11,31 @@ describe('Profile request validation', () => {
       type: 'body',
       metatype: admin ? AdminUpdateProfileDto : UpdateProfileDto,
     });
-
-  it('accepts the documented admin financial fields', async () => {
-    await expect(
-      validate({
-        purchasedShareCount: 2,
-        monthlyInstallmentAmount: 400000,
-      }),
-    ).resolves.toEqual({
-      purchasedShareCount: 2,
-      monthlyInstallmentAmount: 400000,
-    });
-  });
-
-  it('allows clearing optional admin fields', async () => {
+  it('accepts shares and renamed profile fields', async () => {
     const body = {
-      purchasedShareCount: null,
-      monthlyInstallmentAmount: null,
+      shares: 2,
+      address: 'Dhaka',
+      nomineePhone: '+8801712345678',
     };
     await expect(validate(body)).resolves.toEqual(body);
   });
-
+  it('allows clearing optional text fields', async () => {
+    await expect(
+      validate({ address: null, nomineePhone: null }),
+    ).resolves.toEqual({ address: null, nomineePhone: null });
+  });
   it.each([
+    { shares: null },
+    { shares: -1 },
+    { shares: 1.5 },
     { membershipNumber: 'ADG-SH-0001' },
-    { membershipNumber: null },
-    { membershipNumber: '   ' },
-    { membershipNumber: 'a'.repeat(101) },
-    { membershipNumber: 123 },
-    { purchasedShareCount: -1 },
-    { monthlyInstallmentAmount: 1.5 },
-    { monthlyInstallmentAmountPaisa: 100 },
-  ])('rejects invalid or unsupported admin fields: %p', async (body) => {
+    { status: null },
+    { name: null },
+  ])('rejects invalid input %p', async (body) => {
     await expect(validate(body)).rejects.toBeInstanceOf(BadRequestException);
   });
-
-  it.each([
-    'membershipNumber',
-    'purchasedShareCount',
-    'monthlyInstallmentAmount',
-  ])('rejects member updates to %s', async (field) => {
-    await expect(validate({ [field]: null }, false)).rejects.toBeInstanceOf(
+  it('prevents members editing shares', async () => {
+    await expect(validate({ shares: 100 }, false)).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });

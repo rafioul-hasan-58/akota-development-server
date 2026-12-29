@@ -1,3 +1,6 @@
+import { ConfigService } from '@nestjs/config';
+import { EnvConfig } from '../../config/env.schema';
+import { credentialTag } from '../../auth/credential-tag';
 import {
   CanActivate,
   ExecutionContext,
@@ -16,7 +19,7 @@ export interface JwtPayload {
   id: string;
   email: string;
   role: Role;
-  sessionVersion: string;
+  credential: string;
 }
 
 @Injectable()
@@ -25,6 +28,7 @@ export class AuthGuard implements CanActivate {
     private readonly jwtService: JwtService,
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
+    private readonly config: ConfigService<EnvConfig, true>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -62,7 +66,7 @@ export class AuthGuard implements CanActivate {
       const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
       if (
         !/^[a-f0-9]{24}$/i.test(payload.id ?? '') ||
-        typeof payload.sessionVersion !== 'string'
+        typeof payload.credential !== 'string'
       ) {
         throw new UnauthorizedException('Invalid token');
       }
@@ -72,16 +76,17 @@ export class AuthGuard implements CanActivate {
           id: true,
           email: true,
           role: true,
-          sessionVersion: true,
-          deletedAt: true,
+          password: true,
           status: true,
         },
       });
       if (
         !user ||
-        user.deletedAt ||
         user.status === UserStatus.TERMINATED ||
-        (user.sessionVersion ?? '') !== payload.sessionVersion
+        credentialTag(
+          user.password,
+          this.config.get('JWT_ACCESS_SECRET', { infer: true }),
+        ) !== payload.credential
       ) {
         throw new UnauthorizedException('Session expired');
       }
@@ -89,7 +94,7 @@ export class AuthGuard implements CanActivate {
         id: user.id,
         email: user.email,
         role: user.role,
-        sessionVersion: user.sessionVersion ?? '',
+        credential: payload.credential,
       };
     } catch {
       throw new UnauthorizedException('Invalid or expired token');

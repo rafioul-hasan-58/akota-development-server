@@ -1,232 +1,40 @@
-AKOTA FRONTEND AUTH: PROMPT AND IMPLEMENTATION GUIDE
-Date: 2026-12-29
+AUTH AND PROFILE CONTRACT
 
-COPY-PASTE IMPLEMENTATION PROMPT
-------------------------------
-Implement authentication and profile management in the existing frontend.
-Inspect its framework, routing, UI components, form validation, and state/data
-libraries first; reuse existing conventions. Follow the API contract below.
-Build registration, login, forgot-password, OTP verification, reset-password,
-profile viewing/editing, change-password, and logout flows. Add admin profile
-editing only for role ADMIN. Include accessible labels, loading states,
-field validation, useful errors, duplicate-submit protection, and mobile layout.
-Use a configurable API base URL. Centralize HTTP handling and auth state.
-Never invent refresh-token, email-verification, cookie-auth, or user-list APIs.
-Never include backend secrets in frontend environment variables. Do not log
-passwords, OTPs, access tokens, reset tokens, or sensitive profile data.
-Use memory for tokens by default; reloading then requires login. If persistent
-sessions are required, document a separate server/BFF cookie design rather
-than silently storing tokens in localStorage. Do not put tokens in URLs.
-Implement and test against the precise contract below. Report changed files,
-configuration steps, tests, and any backend capabilities still needed.
+Base: /api/v1. Successful responses retain { success, statusCode, message, data, timestamp }.
+Protected API requests require Authorization: Bearer <accessToken>.
 
-1. CONNECTION
--------------
-API base URL for default local configuration: http://localhost:5069/api/v1
-Use the actual configured backend host/port in each environment.
-All paths below are relative to that base URL.
-Swagger: http://localhost:5069/api/docs
-Use Content-Type: application/json for requests with JSON bodies.
-Protected requests require Authorization: Bearer <accessToken>.
-The backend does not implement auth cookies or a refresh-token endpoint.
-Current CORS origins: http://localhost:3000 and https://akota.sourob.com.
-Another frontend origin requires a backend CORS change before browser testing.
+POST /auth/register: name, email, password. Returns id, name, email, membershipNumber.
+POST /auth/login: email, password. Returns accessToken and basic user details.
+GET /auth/me: safe current profile.
+PATCH /auth/profile: name, fatherName, motherName, address, occupation, mobileNumber,
+nationalIdNumber, nomineeName, nomineePhone. Optional strings can be null; name cannot.
+PATCH /auth/users/:id/profile: same personal fields plus non-null integer shares;
+requires ADMIN or SUPER_ADMIN and the existing target-role restrictions.
 
-2. RESPONSE ENVELOPES
---------------------
-Success:
-{
-  "success": true,
-  "statusCode": 200,
-  "message": "Login successful",
-  "data": { ... },
-  "timestamp": "ISO-8601 timestamp"
-}
-message is optional; /auth/me currently omits it.
-Registration uses statusCode 201; all other successful auth routes use 200.
-Read the payload from body.data, not directly from body.
+Profile fields are exactly those documented in docs/users-api.md. Registration uses
+the database defaults (USER, ACTIVE, one share). Email and membership number are
+read-only after registration through these APIs.
 
-Failure:
-{
-  "success": false,
-  "statusCode": 400,
-  "message": "Human-readable error",
-  "errorMessages": [],
-  "timestamp": "ISO-8601 timestamp"
-}
-Validation messages may be combined into the message string. errorMessages
-is not guaranteed to contain field errors. Render messages as text, not HTML.
-For endpoints returning only a message, the interceptor also puts
-{ "message": "..." } into data. Use the top-level message for notifications.
+POST /auth/change-password: currentPassword, newPassword.
+POST /auth/forgot-password or /auth/send-otp: email.
+POST /auth/verify-otp: email, otp. Returns resetToken and expiresInSeconds.
+POST /auth/reset-password: email, resetToken, newPassword.
+POST /auth/logout: authenticated acknowledgement; clients remove their token.
+The Next.js proxy clears its HttpOnly cookie locally, including if the API is unavailable.
 
-3. ENDPOINT CONTRACT
---------------------
-POST /auth/register (public)
-Body: { "name": "Akota Member", "email": "member@example.com", "password": "..." }
-Data: { "id": "24-character MongoDB ID", "name": "...", "email": "...", "membershipNumber": "ADG-SH-0001" }
-Does not log the user in. Redirect to login after success. Duplicate email: 409.
+Passwords require 8+ characters and at most 72 UTF-8 bytes. Email is normalized.
+Wrong password and unknown email share the same login error. Terminated users
+cannot login or authenticate. Password changes invalidate previously issued tokens.
+Tokens from the previous deployment require a fresh login.
 
-POST /auth/login (public)
-Body: { "email": "member@example.com", "password": "..." }
-Data: {
-  "accessToken": "...",
-  "user": { "id": "...", "name": "...", "email": "...", "role": "USER" }
-}
-Invalid credentials: 401, "Invalid email or password".
-Store the token in memory and fetch /auth/me for the complete profile.
-Roles are USER, ADMIN, SUPER_ADMIN. Do not infer a role hierarchy:
-the admin profile endpoint currently permits ADMIN only, not SUPER_ADMIN.
+Recovery retains the existing request/verify/reset flow. Otp.otpCode stores a
+purpose-tagged hash and attempt counter, then the single-use reset-token hash.
+Otp.expiresAt enforces the ten-minute expiry. Five attempts are allowed per code;
+attempts are atomically claimed. A 60-second resend cooldown persists in MongoDB.
+The HTTP endpoints retain request throttling. The previous hourly per-account
+quota is no longer stored; configure shared gateway limits for multiple instances.
+No new Prisma fields or models are introduced.
 
-GET /auth/me (protected)
-Data: the full Profile described in section 4.
-
-PATCH /auth/profile (protected)
-Body: any subset of the personal fields listed in section 4.
-Data: full updated Profile. Replace cached profile data with this response.
-Omit unchanged fields. Send null to clear nullable personal fields.
-Do not send email, role, password, membershipNumber, or financial fields.
-
-PATCH /auth/users/:id/profile (protected, ADMIN only)
-:id must be a 24-character MongoDB ID for the target member.
-Body: personal fields plus optional purchasedShareCount and monthlyInstallmentAmount. Send null to clear optional fields.
-Data: full updated Profile of the target member.
-Do not replace the signed-in admin's profile cache when editing someone else.
-This endpoint does not provide member search/listing. Integrate it into an
-existing member screen or supply a known target ID; do not invent a list API.
-
-POST /auth/change-password (protected)
-Body: { "currentPassword": "...", "newPassword": "..." }
-Success message: "Password changed. Please sign in again."
-Invalidates all sessions. Clear local auth/cache and navigate to login.
-Incorrect current password returns 401 but does not invalidate the session.
-Handle that error in the form; do not blindly log out on every 401.
-
-POST /auth/forgot-password (public)
-POST /auth/send-otp (public, same recovery flow; use for resend)
-Body: { "email": "member@example.com" }
-Success message:
-"If an account exists for this email, a password reset code will be sent."
-The same success response can mean missing account, rate-limited account,
-or unsuccessful email delivery. Do not claim email delivery is confirmed.
-Proceed to the OTP screen; keep the email in recovery state.
-Start a 60-second resend cooldown. Account limit: 5 requests per hour.
-
-POST /auth/verify-otp (public)
-Body: { "email": "member@example.com", "otp": "123456" }
-Data: { "resetToken": "64 lowercase hex characters", "expiresInSeconds": 600 }
-OTP is a string of exactly six digits, valid for 10 minutes, with at most
-5 incorrect attempts. Successful verification consumes the OTP.
-Keep resetToken only in memory. It cannot authenticate protected requests.
-After verification, navigate to the new-password form.
-
-POST /auth/reset-password (public)
-Body: { "email": "member@example.com", "resetToken": "...", "newPassword": "..." }
-Success message:
-"Password reset successfully. Please sign in with your new password."
-The token expires 10 minutes after verification and is single-use.
-New password must differ from the existing one. Success invalidates all
-access tokens. Clear recovery/auth state and send the user to login.
-If the page reloads and the in-memory token is lost, restart recovery.
-
-POST /auth/logout (protected, no body needed)
-Success message: "Signed out from all devices."
-This logs out every device, not just the current browser.
-Clear local state on success or an already-invalid session. On network/server
-failure, allow local sign-out but explain that server-wide logout was not
-confirmed; do not announce all devices were signed out.
-
-4. PROFILE AND VALIDATION
--------------------------
-Profile always selects:
-id, name, email, role, fatherName, motherName, permanentAddress, presentAddress,
-occupation, mobileNumber, nationalIdNumber, nomineeName, nomineeRelationship,
-nomineeMobileNumber, purchasedShareCount, monthlyInstallmentAmount,
-membershipNumber, createdAt.
-Optional database values may be null. createdAt is an ISO timestamp.
-Passwords, session versions, and recovery hashes are never profile fields.
-
-Personal editable fields:
-- name: trimmed string, 2-100 characters; cannot be null.
-- fatherName, motherName, occupation, nomineeName, nomineeRelationship:
-  nullable strings, maximum 100 characters.
-- permanentAddress, presentAddress: nullable strings, maximum 500 characters.
-- mobileNumber, nomineeMobileNumber: nullable strings matching
-  /^\+?[0-9]{7,15}$/ . Keep them as strings.
-- nationalIdNumber: nullable string with exactly 10, 13, or 17 digits.
-
-membershipNumber is generated by the server during registration, unique, and
-read-only for all roles. Display it but never include it in register or PATCH
-bodies. Existing users receive numbers through the backend backfill command.
-
-Admin-only editable fields:
-- purchasedShareCount: nullable integer, 0 through 2147483647.
-- monthlyInstallmentAmount: nullable integer, 0 through 2147483647, in paisa.
-  BDT 1 = 100 paisa. Convert a BDT form input carefully to integer paisa,
-  reject more than two decimal places, and distinguish null from zero.
-  Example: BDT 4000.00 => monthlyInstallmentAmount: 400000.
-  Do not send the obsolete field monthlyInstallmentAmountPaisa.
-
-Registration/new password: at least 8 characters, maximum 72 characters AND
-72 UTF-8 bytes. Check new TextEncoder().encode(password).length <= 72.
-Login/current password: 1-72 characters and at most 72 UTF-8 bytes.
-Never trim passwords. Confirmation is frontend-only; do not send confirmPassword.
-Emails are trimmed and lowercased by the backend, valid email format, max 254.
-Unknown properties are rejected with 400. Construct explicit request objects;
-do not submit the entire Profile or form-state object as a PATCH body.
-
-5. SESSION AND ERROR HANDLING
-----------------------------
-Use an auth state with token, user/profile, and initialization/loading status.
-Protect pages with frontend route guards for UX; the server enforces access.
-Access-token lifetime is configured on the backend (default 7d); do not
-hardcode it as a guaranteed lifetime or implement silent refresh.
-On protected-resource 401, verify whether it represents invalid auth. For
-change-password 401, show the current-password error; optionally check /me
-to distinguish an invalidated session. Login 401 stays on the login screen.
-On 403 show insufficient permission without logging out.
-On 400 show form/API feedback. On 409 show an email conflict where applicable.
-On 429 show a retry message and honor Retry-After if accessible; otherwise
-use a local cooldown. Do not automatically repeat password/reset mutations.
-On network/5xx errors preserve ordinary form values and offer a deliberate retry.
-Clear sensitive inputs after success; avoid sending them to analytics.
-
-Configured per-route IP limits per 60 seconds:
-register 5, login 10, change-password 5, forgot-password 5, send-otp 5,
-verify-otp 10, reset-password 5. Other auth routes use the default 60.
-Account-level resend limits are shared between forgot-password and send-otp.
-
-6. SUGGESTED IMPLEMENTATION ORDER
---------------------------------
-1) Add typed success/error envelopes, Profile, LoginResult, and request DTOs.
-2) Add a fetch/client wrapper with configurable base URL, optional bearer
-   header, JSON parsing, and structured HTTP errors. Handle session clearing
-   at the auth layer so form-specific 401 responses are treated correctly.
-3) Add auth state and public/protected routes. Implement register/login/me.
-4) Add profile display and PATCH forms with explicit editable-field allowlists.
-5) Implement recovery as email -> OTP -> new password -> login, with in-memory
-   resetToken and independent resend/reset-token expiry timers.
-6) Implement password change and all-device logout, clearing caches afterward.
-7) Add admin profile editing with exact ADMIN permission and target-specific cache.
-8) Test browser integration using a disposable account and the configured origin.
-
-7. ACCEPTANCE CHECKS
---------------------
-- Register, duplicate-email handling, successful login, and generic login errors.
-- Unauthorized pages redirect correctly; 403 does not erase an active session.
-- Nominee name survives save/reload and can be cleared with null.
-- Members cannot submit admin fields; admin saves return all updated fields.
-- Money remains integer paisa and zero is displayed distinctly from null.
-- Forgot/resend shows generic text and cooldown; expired/wrong OTP is handled.
-- OTP verification advances once; reset-token expiry/reuse requires recovery restart.
-- Successful password change/reset requires login again on all devices.
-- Wrong current password stays on the change-password form.
-- Logout indicates all-device scope and handles connection failure honestly.
-- Extra request fields are absent; mobile/NID inputs remain strings.
-- UTF-8 password byte limits, accessible form errors, keyboard navigation,
-  loading states, and duplicate-submit protection work.
-
-BACKEND VERIFICATION LIMIT
--------------------------
-This guide describes the corrected local source contract. Database-backed e2e
-and live email delivery still need a dedicated test environment. Do not treat
-passing mocked tests or a successful build as verification of deployed services.
+On 401, clear the UI session and prompt login. On 403, keep the session and explain
+the missing permission. On 400, show validation errors. On 409, refresh stale data.
+Do not put JWTs, passwords or recovery tokens into localStorage or logs.

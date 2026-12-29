@@ -1,40 +1,20 @@
-AKOTA AUTH SERVICE REVIEW - CURRENT STATUS
-Date: 2026-12-29
+AUTH SCHEMA UPDATE — 2026-12-29
 
-The original profile contract and login-error issues are fixed.
-See FRONTEND_AUTH_IMPLEMENTATION_GUIDE.txt for the current frontend contract.
+Registration, login, profile edits and password recovery now use the supplied
+User and Otp models. Password hashing, role checks and response envelopes remain.
+Safe profile selection includes address, nomineePhone and shares.
 
-CURRENT BEHAVIOR
-- Profile reads and update responses include nomineeName, purchasedShareCount,
-  monthlyInstallmentAmount, and membershipNumber.
-- Admins can edit financial fields; membershipNumber is now read-only for all
-  roles, superseding the earlier manually editable membership-number feature.
-- Registration allocates and returns ADG-SH-0001, ADG-SH-0002, etc., using an
-  atomic MongoDB counter. A unique index protects stored membership numbers.
-- Failed user creation may leave a sequence gap; numbers are never recycled.
-- Login uses the same 401 message for unknown email and wrong password.
+Access JWTs contain a keyed credential tag bound to the saved password. The guard
+checks the current user, status, role and credential tag on each request. Password
+change/reset invalidates old JWTs. Existing pre-update JWTs need fresh login.
 
-DATABASE WORK COMPLETED
-- Inspected the configured database: 1 user, missing a membership number.
-- Assigned ADG-SH-0001 and installed the unique membership-number index.
-- Verified the counter is 1; the next allocation is ADG-SH-0002.
-- Reran the backfill: 0 users changed, 0 missing numbers, all numbers unique.
-- Existing credentials, roles, and other profile fields were preserved.
+Logout is client token removal as approved. Account termination replaces deletion.
+Reactivation can restore an unexpired token if the password has not changed.
 
-VALIDATION
-- Prisma client generation: PASS.
-- Build: PASS.
-- Unit tests: PASS, 9 suites / 69 tests.
-- Targeted ESLint on changed TypeScript and backfill files: PASS.
-- Live database backfill, rerun, counter, and unique-index checks: PASS.
+Recovery state lives in the unchanged Otp model. OTP attempts, expiry, resend
+cooldown and one-time reset-token consumption persist in MongoDB. Request
+throttling remains; the previous hourly per-account quota is not retained.
 
-DEPLOYMENT
-On other databases, generate the Prisma client and run membership:backfill
-before deploying the updated API. See README for rollout ordering. Restart
-or redeploy the server to activate automatic numbering in registration.
-
-LIMITATIONS
-The full database-backed authentication e2e suite and live SMTP delivery were
-not run in this change. Concurrent allocation unit tests use a database mock;
-production registration concurrency was not load-tested. No production
-readiness certification is implied.
+Database deployment and live SMTP delivery are separate from local verification.
+No production data migration or schema/index synchronization was performed.
+See README.md and docs/schema-update.md for checks and rollout requirements.

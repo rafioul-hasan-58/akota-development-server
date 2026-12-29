@@ -21,7 +21,6 @@ export class UserIdParams {
 export enum UserStatus {
   ACTIVE = 'ACTIVE',
   TERMINATED = 'TERMINATED',
-  DELETED = 'DELETED',
   ALL = 'ALL',
 }
 

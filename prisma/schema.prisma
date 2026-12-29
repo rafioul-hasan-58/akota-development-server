@@ -1,9 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -14,56 +8,27 @@ datasource db {
 }
 
 model User {
-  id                       String     @id @default(auto()) @map("_id") @db.ObjectId
-  name                     String
-  email                    String     @unique
-  password                 String
-  role                     Role       @default(USER)
-  // Nullable for legacy MongoDB documents; APIs normalize missing/null to ACTIVE.
-  status                   UserStatus? @default(ACTIVE)
-  deletedAt                DateTime?
-  deletedBy                String?    @db.ObjectId
-  // Applicant details. Existing name stores the applicant's English name.
-  fatherName               String?
-  motherName               String?
-  permanentAddress         String?
-  presentAddress           String?
-  occupation               String?
-  mobileNumber             String?
-  nationalIdNumber         String?
-  passwordUpdatedAt        DateTime?
-  sessionVersion           String?
-  resetOtpHash             String?
-  resetOtpExpiresAt        DateTime?
-  resetOtpAttempts         Int?
-  resetTokenHash           String?
-  resetTokenExpiresAt      DateTime?
-  resetRequestWindowAt     DateTime?
-  resetRequestCount        Int?
-  resetLastRequestedAt     DateTime?
-  // Share deatils
-  purchasedShareCount      Int?
-  monthlyInstallmentAmount Int?
+  id               String     @id @default(auto()) @map("_id") @db.ObjectId
+  name             String
+  email            String     @unique
+  password         String
+  role             Role       @default(USER)
+  status           UserStatus @default(ACTIVE)
+  membershipNumber String?    @unique
+  mobileNumber     String?
+  fatherName       String?
+  motherName       String?
+  address          String?
+  occupation       String?
+  nationalIdNumber String?
+  nomineeName      String?
+  nomineePhone     String?
+  shares           Int        @default(1)
+  createdAt        DateTime   @default(now())
 
-  // Nominee details.
-  nomineeName         String?
-  nomineeRelationship String?
-  nomineeMobileNumber String?
-
-  membershipNumber String? @unique
-
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
   otp              Otp?
-  deposits         Deposit[]       @relation("MemberDeposits")
-  receivedDeposits Deposit[]       @relation("ReceivedDeposits")
-  monthlyDues      MonthlyDue[]
-  depositAccount   DepositAccount?
-}
-
-model MembershipCounter {
-  id    String @id @map("_id")
-  value Int
+  payments         Payment[]  @relation("MemberPayments")
+  receivedPayments Payment[]  @relation("ReceivedPayments")
 }
 
 model Otp {
@@ -72,76 +37,23 @@ model Otp {
   user      User     @relation(fields: [userId], references: [id])
   otpCode   String
   expiresAt DateTime
-  createdAt DateTime @default(now())
 }
 
-model Deposit {
-  id                 String              @id @default(auto()) @map("_id") @db.ObjectId
-  amount             Int
-  paymentMethod      PaymentMethod       @default(CASH)
-  userId             String              @db.ObjectId
-  user               User                @relation("MemberDeposits", fields: [userId], references: [id])
-  receivedBy         String              @db.ObjectId
-  receiver           User                @relation("ReceivedDeposits", fields: [receivedBy], references: [id])
-  paidAt             DateTime
-  requestId          String              @unique
-  requestFingerprint String
-  reference          String?
-  notes              String?
-  allocations        DepositAllocation[]
-  createdAt          DateTime            @default(now())
+model Payment {
+  id         String        @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String        @db.ObjectId
+  user       User          @relation("MemberPayments", fields: [userId], references: [id])
+  year       Int
+  month      Int
+  shares     Int
+  amount     Int
+  fine       Int           @default(0)
+  method     PaymentMethod @default(CASH)
+  paidOn     DateTime      @default(now())
+  receivedBy String        @db.ObjectId
+  receiver   User          @relation("ReceivedPayments", fields: [receivedBy], references: [id])
 
-  @@index([userId, paidAt])
-}
-
-// Explicit enrollment prevents guessing dues from registration dates.
-model DepositAccount {
-  id         String               @id @default(auto()) @map("_id") @db.ObjectId
-  userId     String               @unique @db.ObjectId
-  user       User                 @relation(fields: [userId], references: [id])
-  startMonth String
-  revision   Int                  @default(0)
-  periods    DepositSharePeriod[]
-  createdAt  DateTime             @default(now())
-}
-
-model DepositSharePeriod {
-  id             String         @id @default(auto()) @map("_id") @db.ObjectId
-  accountId      String         @db.ObjectId
-  account        DepositAccount @relation(fields: [accountId], references: [id])
-  effectiveMonth String
-  shareCount     Int
-  createdAt      DateTime       @default(now())
-
-  @@unique([accountId, effectiveMonth])
-}
-
-model MonthlyDue {
-  id           String              @id @default(auto()) @map("_id") @db.ObjectId
-  userId       String              @db.ObjectId
-  user         User                @relation(fields: [userId], references: [id])
-  month        String
-  shareCount   Int
-  amountDue    Int
-  finePerShare Int                 @default(20000)
-  dueAt        DateTime
-  allocations  DepositAllocation[]
-  createdAt    DateTime            @default(now())
-
-  @@unique([userId, month])
-}
-
-model DepositAllocation {
-  id              String     @id @default(auto()) @map("_id") @db.ObjectId
-  depositId       String     @db.ObjectId
-  deposit         Deposit    @relation(fields: [depositId], references: [id])
-  monthlyDueId    String     @db.ObjectId
-  monthlyDue      MonthlyDue @relation(fields: [monthlyDueId], references: [id])
-  principalAmount Int
-  fineAmount      Int
-
-  @@unique([depositId, monthlyDueId])
-  @@index([monthlyDueId])
+  @@unique([userId, year, month])
 }
 
 enum PaymentMethod {

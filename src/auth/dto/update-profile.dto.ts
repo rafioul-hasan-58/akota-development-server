@@ -39,13 +39,7 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
-  permanentAddress?: string | null;
-
-  @ApiPropertyOptional({ nullable: true, type: String })
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  presentAddress?: string | null;
+  address?: string | null;
 
   @ApiPropertyOptional({ nullable: true, type: String })
   @IsOptional()
@@ -79,12 +73,6 @@ export class UpdateProfileDto {
   @MaxLength(100)
   nomineeName?: string | null;
 
-  @ApiPropertyOptional({ nullable: true, type: String })
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  nomineeRelationship?: string | null;
-
   @ApiPropertyOptional({
     nullable: true,
     type: String,
@@ -93,33 +81,20 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   @Matches(/^\+?[0-9]{7,15}$/)
-  nomineeMobileNumber?: string | null;
+  nomineePhone?: string | null;
 }
 
 export class AdminUpdateProfileDto extends UpdateProfileDto {
-  // purchasedShareCount
+  // shares
   @ApiPropertyOptional({
-    nullable: true,
+    nullable: false,
     type: Number,
     minimum: 0,
     description: 'Admin-managed share count',
   })
-  @IsOptional()
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
   @IsInt()
   @Min(0)
   @Max(2147483647)
-  purchasedShareCount?: number | null;
-
-  // monthlyInstallmentAmount
-  @ApiPropertyOptional({
-    nullable: true,
-    type: Number,
-    minimum: 0,
-    description: 'Admin-managed monthly amount in paisa; 100 paisa = BDT 1',
-  })
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(2147483647)
-  monthlyInstallmentAmount?: number | null;
+  shares?: number;
 }

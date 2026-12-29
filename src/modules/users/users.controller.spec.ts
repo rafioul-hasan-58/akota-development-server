@@ -1,3 +1,5 @@
+import { ConfigService } from '@nestjs/config';
+import { credentialTag } from '../../auth/credential-tag';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
@@ -15,27 +17,32 @@ describe('User management HTTP endpoints', () => {
     id,
     email: 'admin@example.com',
     role: 'ADMIN',
-    sessionVersion: 'session',
+    credential: credentialTag('hash', 'secret'),
+    password: 'hash',
+    status: 'ACTIVE',
   };
   const prisma = { user: { findUnique: jest.fn() } };
   const service = {
     list: jest.fn(),
     get: jest.fn(),
     update: jest.fn(),
-    delete: jest.fn(),
     updateStatus: jest.fn(),
   };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [UsersController],
       providers: [
+        { provide: ConfigService, useValue: { get: () => 'secret' } },
         { provide: UsersService, useValue: service },
         { provide: PrismaService, useValue: prisma },
         {
           provide: JwtService,
           useValue: {
             verifyAsync: () =>
-              Promise.resolve({ id, sessionVersion: 'session' }),
+              Promise.resolve({
+                id,
+                credential: credentialTag('hash', 'secret'),
+              }),
           },
         },
       ],
@@ -59,7 +66,6 @@ describe('User management HTTP endpoints', () => {
     service.list.mockResolvedValue({ items: [] });
     service.get.mockResolvedValue({ id: targetId });
     service.update.mockResolvedValue({ id: targetId });
-    service.delete.mockResolvedValue({ id: targetId });
   });
 
   it.each(['ADMIN', 'SUPER_ADMIN'])(
@@ -80,7 +86,7 @@ describe('User management HTTP endpoints', () => {
         data: { id: targetId, status: 'TERMINATED' },
       });
       expect(service.updateStatus).toHaveBeenCalledWith(
-        { ...actor, role },
+        expect.objectContaining({ id, role }),
         targetId,
         { status: 'TERMINATED' },
       );
@@ -126,7 +132,7 @@ describe('User management HTTP endpoints', () => {
     expect(service.updateStatus).not.toHaveBeenCalled();
   });
   it.each(['ADMIN', 'SUPER_ADMIN'])(
-    'allows %s to list, read, update and delete',
+    'allows %s to list, read and update',
     async (role) => {
       prisma.user.findUnique.mockResolvedValue({ ...actor, role });
       const server = app.getHttpServer();
@@ -143,15 +149,11 @@ describe('User management HTTP endpoints', () => {
         .set('Authorization', 'Bearer test')
         .send({ name: 'Updated Member' })
         .expect(200);
-      await request(server)
-        .delete(`/users/${targetId}`)
-        .set('Authorization', 'Bearer test')
-        .expect(200);
+
       expect(service.list).toHaveBeenCalledWith(
-        { ...actor, role },
+        expect.objectContaining({ id, role }),
         expect.objectContaining({ page: 2, limit: 10, status: 'ALL' }),
       );
-      expect(service.delete).toHaveBeenCalledWith({ ...actor, role }, targetId);
     },
   );
   it('requires authentication and blocks ordinary members on every route', async () => {
@@ -170,23 +172,8 @@ describe('User management HTTP endpoints', () => {
       .set('Authorization', 'Bearer test')
       .send({ name: 'Changed' })
       .expect(403);
-    await request(app.getHttpServer())
-      .delete(`/users/${targetId}`)
-      .set('Authorization', 'Bearer test')
-      .expect(403);
   });
-  it('blocks a soft-deleted admin despite a matching session version', async () => {
-    prisma.user.findUnique.mockResolvedValue({
-      ...actor,
-      deletedAt: new Date(),
-    });
-    await request(app.getHttpServer())
-      .get('/users')
-      .set('Authorization', 'Bearer test')
-      .expect(401);
-    expect(service.list).not.toHaveBeenCalled();
-  });
-  it.each(['role', 'password', 'email', 'membershipNumber', 'deletedAt'])(
+  it.each(['role', 'password', 'email', 'membershipNumber', 'status'])(
     'rejects edits to %s',
     async (field) => {
       await request(app.getHttpServer())
