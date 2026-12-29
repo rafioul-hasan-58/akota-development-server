@@ -74,6 +74,7 @@ describe('Authentication (MongoDB e2e, email mocked)', () => {
       .send({ name: 'E2E Member', email, password: 'original-password' })
       .expect(201);
     userId = data(registered).id as string;
+    expect(data(registered).membershipNumber).toMatch(/^ADG-SH-\d{4,}$/);
     expect(data(registered)).not.toHaveProperty('password');
     await request(server)
       .post('/api/v1/auth/register')
@@ -327,12 +328,18 @@ describe('Authentication (MongoDB e2e, email mocked)', () => {
       .send({
         purchasedShareCount: 2,
         monthlyInstallmentAmount: 400000,
-        membershipNumber: 'E2E-ONLY',
       })
       .expect(200);
     expect(data(adminUpdate).purchasedShareCount).toBe(2);
     expect(data(adminUpdate).monthlyInstallmentAmount).toBe(400000);
-    expect(data(adminUpdate).membershipNumber).toBe('E2E-ONLY');
+    expect(data(adminUpdate).membershipNumber).toBe(
+      data(registered).membershipNumber,
+    );
     expect(data(adminUpdate)).not.toHaveProperty('sessionVersion');
+    await request(server)
+      .patch(`/api/v1/auth/users/${userId}/profile`)
+      .set('Authorization', adminAuth)
+      .send({ membershipNumber: 'ADG-SH-9999' })
+      .expect(400);
   });
 });

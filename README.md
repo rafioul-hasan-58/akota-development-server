@@ -6,7 +6,8 @@ NestJS API with MongoDB (Prisma), JWT authentication, validation, health checks,
 
 1. Run `npm install` and `npm run prisma:generate`.
 2. Copy `.env.example` to `.env` and configure MongoDB, the JWT secret, and SMTP credentials. The default port is `5069`.
-3. Run `npm run start:dev`.
+3. Run `npm run membership:backfill` once before starting the updated server. It fills missing membership numbers and creates their unique index.
+4. Run `npm run start:dev`.
 
 - API: http://localhost:5069/api/v1
 - Swagger: http://localhost:5069/api/docs
@@ -34,7 +35,7 @@ All routes below are prefixed with `/api/v1/auth`. Protected routes use `Authori
 | POST | `/login` | `email`, `password`; returns `accessToken`, `tokenType`, and basic user details |
 | GET | `/me` | Get the current user's full profile (authenticated) |
 | PATCH | `/profile` | Update personal and nominee fields (authenticated) |
-| PATCH | `/users/:id/profile` | Update any member's profile, share count, installment amount, or membership number (ADMIN only) |
+| PATCH | `/users/:id/profile` | Update any member's profile, share count or installment amount (ADMIN only) |
 | POST | `/change-password` | `currentPassword`, `newPassword` (authenticated) |
 | POST | `/forgot-password` | `email`; request a recovery code |
 | POST | `/send-otp` | `email`; send/resend a recovery code using the same account limits |
@@ -44,9 +45,9 @@ All routes below are prefixed with `/api/v1/auth`. Protected routes use `Authori
 
 Successful responses use the existing `{ success, statusCode, message, data, timestamp }` envelope. Account details and tokens are inside `data`.
 
-Registration only accepts name, email, and password. New passwords require at least 8 characters and at most 72 UTF-8 bytes. Email addresses are trimmed and lowercased. Email changes and role changes are not accepted through these profile endpoints.
+Registration only accepts name, email, and password. It generates and returns a read-only `membershipNumber` (`ADG-SH-0001`, `ADG-SH-0002`, etc.). New passwords require at least 8 characters and at most 72 UTF-8 bytes. Email addresses are trimmed and lowercased. Email changes and role changes are not accepted through these profile endpoints.
 
-Members can update `name`, `fatherName`, `motherName`, `permanentAddress`, `presentAddress`, `occupation`, `mobileNumber`, `nationalIdNumber`, `nomineeName`, `nomineeRelationship`, and `nomineeMobileNumber`. Optional fields can be cleared with `null`. Phone numbers accept 7–15 digits with an optional leading `+`; Bangladesh national ID numbers accept 10, 13, or 17 digits. Administrators can additionally update `purchasedShareCount`, `monthlyInstallmentAmount`, and `membershipNumber`. Monetary values use integer paisa (BDT 1 = 100 paisa).
+Members can update `name`, `fatherName`, `motherName`, `permanentAddress`, `presentAddress`, `occupation`, `mobileNumber`, `nationalIdNumber`, `nomineeName`, `nomineeRelationship`, and `nomineeMobileNumber`. Optional fields can be cleared with `null`. Phone numbers accept 7–15 digits with an optional leading `+`; Bangladesh national ID numbers accept 10, 13, or 17 digits. Administrators can additionally update `purchasedShareCount` and `monthlyInstallmentAmount`. Monetary values use integer paisa (BDT 1 = 100 paisa).
 
 Recovery flow: request a code, verify the emailed six-digit code, submit the returned reset token with a new password, then sign in again. Codes and reset tokens expire after 10 minutes and are single-use. Codes allow five incorrect attempts; sending has a 60-second cooldown and five requests per account per hour. These account limits are stored in MongoDB and shared by both sending routes. Request responses intentionally do not disclose whether an account exists. Only hashes of recovery secrets are stored; passwords, hashes, and recovery state are excluded from profiles.
 
@@ -59,3 +60,23 @@ After changing the schema, run `npm run prisma:generate` and `npx prisma db push
 Auth routes also have per-IP request limits through [NestJS Throttler](https://docs.nestjs.com/security/rate-limiting). IP counters use process-local memory; multi-instance deployments should configure shared throttler storage or gateway limits. Configure trusted proxies deliberately at deployment so limits use the correct client IP.
 
 `npm run test:e2e -- --runInBand` exercises the full authentication flow against the configured database, mocks outgoing email, and deletes its own temporary account afterward. Use a dedicated test database in CI. Unit tests do not require MongoDB or SMTP.
+
+## Membership numbering
+
+`MembershipCounter` stores an atomic sequence shared by all server instances.
+Registration allocates the next value and saves it with the user. The minimum
+suffix width is four digits; after `ADG-SH-9999` comes `ADG-SH-10000`.
+Numbers are never based on user count or reused after deletion. A failed user
+creation can leave a gap; the sequence guarantees increasing allocation, not
+uninterrupted numbering. Membership numbers cannot be edited through profile
+endpoints, including by admins.
+
+For existing databases, run `npm run prisma:generate`, then
+`npm run membership:backfill` before deploying the updated API or running
+`prisma db push`. The command preserves existing nonblank numbers, assigns
+missing numbers in creation-date/ID order, and installs only the unique
+membership-number index. It is safe to rerun; it does not renumber members.
+When the counter is first initialized, it starts above the highest existing
+`ADG-SH-` numeric suffix. Do not reset/delete the counter or manually assign
+numbers outside this allocator. Keep registration writes paused when rolling
+out from an older API version that does not allocate membership numbers.

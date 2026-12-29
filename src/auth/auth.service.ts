@@ -72,7 +72,12 @@ export class AuthService {
       } catch {
         this.logger.warn('Welcome email delivery failed');
       }
-      return { id: user.id, name: user.name, email: user.email };
+      return {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        membershipNumber: user.membershipNumber,
+      };
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -186,7 +191,6 @@ export class AuthService {
       where: { id: userId },
       data: {
         ...this.personalFields(payload),
-        membershipNumber: payload.membershipNumber,
         purchasedShareCount: payload.purchasedShareCount,
         monthlyInstallmentAmount: payload.monthlyInstallmentAmount,
       },

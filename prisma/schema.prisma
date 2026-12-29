@@ -46,11 +46,16 @@ model User {
   nomineeRelationship String?
   nomineeMobileNumber String?
 
-  membershipNumber String?
+  membershipNumber String? @unique
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   otp       Otp?
+}
+
+model MembershipCounter {
+  id    String @id @map("_id")
+  value Int
 }
 
 model Otp {

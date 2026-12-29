@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { User, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { IBaseRepository } from '../../core/repositories/base.repository.interface';
+import { nextMembershipNumber } from './membership-number';
 
 @Injectable()
 export class UsersRepository implements IBaseRepository<
@@ -12,7 +13,8 @@ export class UsersRepository implements IBaseRepository<
   constructor(private readonly prisma: PrismaService) {}
 
   async create(data: Prisma.UserCreateInput): Promise<User> {
-    return this.prisma.user.create({ data });
+    const membershipNumber = await nextMembershipNumber(this.prisma);
+    return this.prisma.user.create({ data: { ...data, membershipNumber } });
   }
 
   async findAll(): Promise<User[]> {

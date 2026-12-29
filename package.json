@@ -8,6 +8,7 @@
   "scripts": {
     "build": "nest build",
     "prisma:generate": "prisma generate",
+    "membership:backfill": "ts-node scripts/backfill-membership-numbers.ts",
     "prisma:migrate": "prisma migrate dev",
     "prisma": "prisma generate && prisma db push",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

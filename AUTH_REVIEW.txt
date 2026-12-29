@@ -1,34 +1,40 @@
-AKOTA AUTH SERVICE REVIEW - UPDATED AFTER FIXES
+AKOTA AUTH SERVICE REVIEW - CURRENT STATUS
 Date: 2026-12-29
 
-Verdict: The four issues identified in the review are fixed in local source.
-The frontend contract is ready to implement using
-FRONTEND_AUTH_IMPLEMENTATION_GUIDE.txt.
+The original profile contract and login-error issues are fixed.
+See FRONTEND_AUTH_IMPLEMENTATION_GUIDE.txt for the current frontend contract.
 
-CHANGES
-- Profile reads and both update responses now include nomineeName,
-  purchasedShareCount, monthlyInstallmentAmount, and membershipNumber.
-- Admin updates accept membershipNumber (trimmed, 1-100 characters or null).
-  Member updates still reject membership and financial fields.
-- monthlyInstallmentAmount remains the canonical field, in integer paisa.
-  README and e2e requests now use that name.
-- Missing-email and wrong-password login attempts return the same 401 message:
-  Invalid email or password.
-- Added regression coverage for profile field round-tripping, null clearing,
-  generic login failures, admin validation, and member field restrictions.
-- Updated the database-backed e2e assertions for nominee and admin responses.
+CURRENT BEHAVIOR
+- Profile reads and update responses include nomineeName, purchasedShareCount,
+  monthlyInstallmentAmount, and membershipNumber.
+- Admins can edit financial fields; membershipNumber is now read-only for all
+  roles, superseding the earlier manually editable membership-number feature.
+- Registration allocates and returns ADG-SH-0001, ADG-SH-0002, etc., using an
+  atomic MongoDB counter. A unique index protects stored membership numbers.
+- Failed user creation may leave a sequence gap; numbers are never recycled.
+- Login uses the same 401 message for unknown email and wrong password.
+
+DATABASE WORK COMPLETED
+- Inspected the configured database: 1 user, missing a membership number.
+- Assigned ADG-SH-0001 and installed the unique membership-number index.
+- Verified the counter is 1; the next allocation is ADG-SH-0002.
+- Reran the backfill: 0 users changed, 0 missing numbers, all numbers unique.
+- Existing credentials, roles, and other profile fields were preserved.
 
 VALIDATION
-- npm.cmd run build: PASS.
-- npm.cmd test -- --runInBand: PASS, 8 suites / 53 tests.
-- Targeted ESLint on changed TypeScript files: PASS.
+- Prisma client generation: PASS.
+- Build: PASS.
+- Unit tests: PASS, 9 suites / 69 tests.
+- Targeted ESLint on changed TypeScript and backfill files: PASS.
+- Live database backfill, rerun, counter, and unique-index checks: PASS.
+
+DEPLOYMENT
+On other databases, generate the Prisma client and run membership:backfill
+before deploying the updated API. See README for rollout ordering. Restart
+or redeploy the server to activate automatic numbering in registration.
 
 LIMITATIONS
-Database-backed e2e tests were updated but not executed: no dedicated test
-MongoDB was established. Profile round-trip unit coverage uses a database
-mock. Real MongoDB behavior, live SMTP delivery, and deployed browser CORS
-remain unverified. No production-readiness certification is implied.
-
-No schema migration is required for these fixes; the fields already exist
-in the Prisma schema. Existing SUPER_ADMIN behavior is unchanged: the admin
-profile endpoint explicitly requires ADMIN.
+The full database-backed authentication e2e suite and live SMTP delivery were
+not run in this change. Concurrent allocation unit tests use a database mock;
+production registration concurrency was not load-tested. No production
+readiness certification is implied.

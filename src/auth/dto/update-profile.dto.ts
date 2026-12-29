@@ -97,16 +97,6 @@ export class UpdateProfileDto {
 }
 
 export class AdminUpdateProfileDto extends UpdateProfileDto {
-  @ApiPropertyOptional({ nullable: true, type: String, maxLength: 100 })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
-  @MaxLength(100)
-  membershipNumber?: string | null;
-
   // purchasedShareCount
   @ApiPropertyOptional({
     nullable: true,

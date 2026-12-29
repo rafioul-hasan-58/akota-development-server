@@ -49,6 +49,7 @@ describe('AuthService', () => {
       email,
       password: await bcrypt.hash('password123', 4),
       role: 'USER',
+      membershipNumber: 'ADG-SH-0001',
       sessionVersion: null,
       resetOtpHash: otpHash,
       resetOtpExpiresAt: new Date(Date.now() + 600000),
@@ -83,7 +84,12 @@ describe('AuthService', () => {
         email: ' MEMBER@example.com ',
         password: 'password123',
       }),
-    ).resolves.toEqual({ id: user.id, name: user.name, email });
+    ).resolves.toEqual({
+      id: user.id,
+      name: user.name,
+      email,
+      membershipNumber: user.membershipNumber,
+    });
     const data = repository.create.mock.calls[0][0] as {
       email: string;
       name: string;
@@ -195,7 +201,7 @@ describe('AuthService', () => {
       nomineeName: 'Nominee',
       purchasedShareCount: 2,
       monthlyInstallmentAmount: 400000,
-      membershipNumber: 'AK-001',
+      membershipNumber: 'ADG-SH-0001',
     };
     expect(await service.adminUpdateProfile(user.id, fields)).toEqual(
       expect.objectContaining(fields),

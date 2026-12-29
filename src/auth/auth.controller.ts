@@ -121,7 +121,9 @@ export class AuthController {
   @Roles(Role.ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Admin: update member profile, shares, and membership number',
+    summary: 'Admin: update member profile, shares, and installment amount',
+    description:
+      'Membership numbers are generated during registration and cannot be edited.',
   })
   @ApiResponse({ status: 403, description: 'Administrator access required.' })
   async adminProfile(

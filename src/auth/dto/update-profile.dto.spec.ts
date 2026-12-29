@@ -13,15 +13,13 @@ describe('Profile request validation', () => {
       metatype: admin ? AdminUpdateProfileDto : UpdateProfileDto,
     });
 
-  it('accepts and normalizes the documented admin fields', async () => {
+  it('accepts the documented admin financial fields', async () => {
     await expect(
       validate({
-        membershipNumber: ' AK-001 ',
         purchasedShareCount: 2,
         monthlyInstallmentAmount: 400000,
       }),
     ).resolves.toEqual({
-      membershipNumber: 'AK-001',
       purchasedShareCount: 2,
       monthlyInstallmentAmount: 400000,
     });
@@ -29,7 +27,6 @@ describe('Profile request validation', () => {
 
   it('allows clearing optional admin fields', async () => {
     const body = {
-      membershipNumber: null,
       purchasedShareCount: null,
       monthlyInstallmentAmount: null,
     };
@@ -37,6 +34,8 @@ describe('Profile request validation', () => {
   });
 
   it.each([
+    { membershipNumber: 'ADG-SH-0001' },
+    { membershipNumber: null },
     { membershipNumber: '   ' },
     { membershipNumber: 'a'.repeat(101) },
     { membershipNumber: 123 },
