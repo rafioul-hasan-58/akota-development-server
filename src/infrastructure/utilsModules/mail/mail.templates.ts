@@ -53,13 +53,38 @@ export function passwordResetTemplate(
 }
 
 export function welcomeTemplate(brand: string, name: string): MailContent {
+  const title = 'একতা ডেভেলপমেন্ট গ্রুপে আপনাকে স্বাগতম';
   return {
-    subject: `Welcome to ${brand}`,
-    text: `Hello ${name},\n\nWelcome to ${brand}! Your account has been created. You can now sign in.`,
-    html: layout(
-      brand,
-      `Welcome to ${brand}`,
-      `<p>Hello ${escapeHtml(name)},</p><p>Your account has been created. You can now sign in.</p><p>Thank you for joining ${escapeHtml(brand)}.</p>`,
-    ),
+    subject: title,
+    text: `প্রিয় ${name},\n\n${title}!\n\nআপনাকে আমাদের সঙ্গে পেয়ে আমরা আনন্দিত। আপনার অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে।\n\nএখন আপনার ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন করে প্রোফাইলের তথ্য পূরণ করতে পারেন।\n\nএকসঙ্গে এগিয়ে চলি, গড়ি সুন্দর আগামী।\nআমাদের ওপর আস্থা রাখার জন্য ধন্যবাদ।\n\nশুভেচ্ছান্তে,\nএকতা ডেভেলপমেন্ট গ্রুপ\n${brand}`,
+    html: `<!doctype html>
+<html lang="bn">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head>
+<body style="margin:0;padding:0;background-color:#f0f9ff;color:#0c4a6e;font-family:'Noto Sans Bengali','Nirmala UI',Vrinda,Arial,sans-serif">
+<div style="display:none;font-size:1px;line-height:1px;color:#f0f9ff;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all">আপনার অ্যাকাউন্ট তৈরি হয়েছে। সুন্দর আগামীর পথে আমাদের সঙ্গে আপনার যাত্রা শুরু হোক।</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;background-color:#f0f9ff">
+<tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #bae6fd;border-radius:20px;overflow:hidden">
+<tr><td style="padding:8px;background-color:#38bdf8;font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td style="padding:36px 28px 32px;background-color:#e0f2fe;background-image:linear-gradient(135deg,#e0f2fe 0%,#bae6fd 100%);text-align:center">
+<p style="margin:0 0 18px;font-size:14px;font-weight:700;line-height:1.8;color:#075985">একতা ডেভেলপমেন্ট গ্রুপ</p>
+<h1 style="margin:0;font-size:28px;font-weight:700;line-height:1.65;color:#0c4a6e">${title}</h1>
+<p style="margin:16px 0 0;font-size:16px;line-height:1.9;color:#075985">একসঙ্গে এগিয়ে চলি, গড়ি সুন্দর আগামী।</p>
+</td></tr>
+<tr><td style="padding:32px 28px;font-size:16px;line-height:1.95;color:#334155;overflow-wrap:anywhere">
+<p style="margin:0 0 16px;font-size:18px;font-weight:700;color:#0c4a6e">প্রিয় ${escapeHtml(name)},</p>
+<p style="margin:0 0 24px">আপনাকে আমাদের সঙ্গে পেয়ে আমরা আনন্দিত। একতা ডেভেলপমেন্ট গ্রুপের সঙ্গে আপনার নতুন যাত্রায় রইল আন্তরিক শুভেচ্ছা।</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;background-color:#f0f9ff;border:1px solid #bae6fd;border-radius:12px">
+<tr><td style="padding:20px">
+<p style="margin:0 0 8px;font-size:17px;font-weight:700;color:#075985">আপনার অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে</p>
+<p style="margin:0;color:#334155">এখন আপনার ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন করে প্রোফাইলের তথ্য পূরণ করতে পারেন।</p>
+</td></tr></table>
+<p style="margin:24px 0 20px">আমাদের ওপর আস্থা রাখার জন্য ধন্যবাদ। আপনার অংশগ্রহণেই আমাদের পথচলা আরও সুন্দর হবে।</p>
+<p style="margin:0;color:#0c4a6e">শুভেচ্ছান্তে,<br><strong>একতা ডেভেলপমেন্ট গ্রুপ</strong></p>
+</td></tr>
+<tr><td style="padding:20px 28px;background-color:#f0f9ff;border-top:1px solid #e0f2fe;text-align:center;font-size:12px;line-height:1.8;color:#475569">&copy; ${new Date().getFullYear()} ${escapeHtml(brand)}। সর্বস্বত্ব সংরক্ষিত।</td></tr>
+</table>
+</td></tr></table>
+</body></html>`,
   };
 }
