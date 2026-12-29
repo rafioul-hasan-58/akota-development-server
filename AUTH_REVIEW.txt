@@ -1,0 +1,34 @@
+AKOTA AUTH SERVICE REVIEW - UPDATED AFTER FIXES
+Date: 2026-12-29
+
+Verdict: The four issues identified in the review are fixed in local source.
+The frontend contract is ready to implement using
+FRONTEND_AUTH_IMPLEMENTATION_GUIDE.txt.
+
+CHANGES
+- Profile reads and both update responses now include nomineeName,
+  purchasedShareCount, monthlyInstallmentAmount, and membershipNumber.
+- Admin updates accept membershipNumber (trimmed, 1-100 characters or null).
+  Member updates still reject membership and financial fields.
+- monthlyInstallmentAmount remains the canonical field, in integer paisa.
+  README and e2e requests now use that name.
+- Missing-email and wrong-password login attempts return the same 401 message:
+  Invalid email or password.
+- Added regression coverage for profile field round-tripping, null clearing,
+  generic login failures, admin validation, and member field restrictions.
+- Updated the database-backed e2e assertions for nominee and admin responses.
+
+VALIDATION
+- npm.cmd run build: PASS.
+- npm.cmd test -- --runInBand: PASS, 8 suites / 53 tests.
+- Targeted ESLint on changed TypeScript files: PASS.
+
+LIMITATIONS
+Database-backed e2e tests were updated but not executed: no dedicated test
+MongoDB was established. Profile round-trip unit coverage uses a database
+mock. Real MongoDB behavior, live SMTP delivery, and deployed browser CORS
+remain unverified. No production-readiness certification is implied.
+
+No schema migration is required for these fixes; the fields already exist
+in the Prisma schema. Existing SUPER_ADMIN behavior is unchanged: the admin
+profile endpoint explicitly requires ADMIN.

@@ -154,6 +154,67 @@ describe('AuthService', () => {
     expect(result.user).not.toHaveProperty('password');
   });
 
+  it('returns identical login errors for unknown emails and wrong passwords', async () => {
+    const wrongPassword = await service
+      .login({ email, password: 'wrong' })
+      .catch((error: UnauthorizedException) => error.getResponse());
+    repository.findByEmail.mockResolvedValue(null);
+    const unknownEmail = await service
+      .login({ email, password: 'wrong' })
+      .catch((error: UnauthorizedException) => error.getResponse());
+    expect(unknownEmail).toEqual(wrongPassword);
+    expect(unknownEmail).toEqual(
+      expect.objectContaining({
+        message: 'Invalid email or password',
+        statusCode: 401,
+      }),
+    );
+    expect(jwt.sign).not.toHaveBeenCalled();
+  });
+
+  it('returns saved nominee and admin fields across profile reads and updates', async () => {
+    let stored: Record<string, unknown> = { ...user };
+    const project = (select: Prisma.UserSelect | null | undefined) =>
+      Object.fromEntries(
+        Object.entries(stored).filter(([key]) => select?.[key] === true),
+      );
+    prisma.user.findUnique.mockImplementation(
+      ({ select }: Prisma.UserFindUniqueArgs) =>
+        Promise.resolve(project(select)),
+    );
+    prisma.user.update.mockImplementation((args) => {
+      stored = {
+        ...stored,
+        ...Object.fromEntries(
+          Object.entries(args.data).filter(([, value]) => value !== undefined),
+        ),
+      };
+      return Promise.resolve(project(args.select) as unknown as User);
+    });
+    const fields = {
+      nomineeName: 'Nominee',
+      purchasedShareCount: 2,
+      monthlyInstallmentAmount: 400000,
+      membershipNumber: 'AK-001',
+    };
+    expect(await service.adminUpdateProfile(user.id, fields)).toEqual(
+      expect.objectContaining(fields),
+    );
+    expect(await service.getMyProfile(user.id)).toEqual(
+      expect.objectContaining(fields),
+    );
+    const cleared = await service.updateProfile(user.id, { nomineeName: null });
+    expect(cleared).toEqual(
+      expect.objectContaining({ ...fields, nomineeName: null }),
+    );
+    expect(await service.getMyProfile(user.id)).toEqual(
+      expect.objectContaining({ nomineeName: null }),
+    );
+    for (const field of ['password', 'sessionVersion', 'resetOtpHash']) {
+      expect(cleared).not.toHaveProperty(field);
+    }
+  });
+
   it('sends a code but persists only its hash', async () => {
     await service.sendOtp(email);
     const sent = mail.sendPasswordResetOtp.mock.calls[0] as [string, string];

@@ -127,6 +127,12 @@ describe('Authentication (MongoDB e2e, email mocked)', () => {
       })
       .expect(200);
     expect(data(updated).fatherName).toBe('Father');
+    expect(data(updated).nomineeName).toBe('Nominee');
+    const savedProfile = await request(server)
+      .get('/api/v1/auth/me')
+      .set('Authorization', auth)
+      .expect(200);
+    expect(data(savedProfile).nomineeName).toBe('Nominee');
     await request(server)
       .patch('/api/v1/auth/profile')
       .set('Authorization', auth)
@@ -320,11 +326,13 @@ describe('Authentication (MongoDB e2e, email mocked)', () => {
       .set('Authorization', adminAuth)
       .send({
         purchasedShareCount: 2,
-        monthlyInstallmentAmountPaisa: 400000,
+        monthlyInstallmentAmount: 400000,
         membershipNumber: 'E2E-ONLY',
       })
       .expect(200);
     expect(data(adminUpdate).purchasedShareCount).toBe(2);
+    expect(data(adminUpdate).monthlyInstallmentAmount).toBe(400000);
+    expect(data(adminUpdate).membershipNumber).toBe('E2E-ONLY');
     expect(data(adminUpdate)).not.toHaveProperty('sessionVersion');
   });
 });

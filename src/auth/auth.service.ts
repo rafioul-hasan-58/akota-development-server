@@ -88,16 +88,13 @@ export class AuthService {
     const user = await this.usersRepository.findByEmail(
       this.normalizeEmail(payload.email),
     );
-    const isPasswordMathches = await bcrypt.compare(
+    const isPasswordMatches = await bcrypt.compare(
       payload.password,
       user?.password ?? this.dummyHash,
     );
 
-    if (!user) {
-      throw new UnauthorizedException('This email not found!');
-    }
-    if (!isPasswordMathches) {
-      throw new UnauthorizedException('Incorrect password!');
+    if (!user || !isPasswordMatches) {
+      throw new UnauthorizedException('Invalid email or password');
     }
     const accessToken = this.jwtService.sign({
       id: user.id,
@@ -139,8 +136,12 @@ export class AuthService {
         occupation: true,
         mobileNumber: true,
         nationalIdNumber: true,
+        nomineeName: true,
         nomineeRelationship: true,
         nomineeMobileNumber: true,
+        purchasedShareCount: true,
+        monthlyInstallmentAmount: true,
+        membershipNumber: true,
         createdAt: true,
       },
     });
@@ -166,8 +167,12 @@ export class AuthService {
         occupation: true,
         mobileNumber: true,
         nationalIdNumber: true,
+        nomineeName: true,
         nomineeRelationship: true,
         nomineeMobileNumber: true,
+        purchasedShareCount: true,
+        monthlyInstallmentAmount: true,
+        membershipNumber: true,
         createdAt: true,
       },
     });
@@ -181,6 +186,7 @@ export class AuthService {
       where: { id: userId },
       data: {
         ...this.personalFields(payload),
+        membershipNumber: payload.membershipNumber,
         purchasedShareCount: payload.purchasedShareCount,
         monthlyInstallmentAmount: payload.monthlyInstallmentAmount,
       },
@@ -196,8 +202,12 @@ export class AuthService {
         occupation: true,
         mobileNumber: true,
         nationalIdNumber: true,
+        nomineeName: true,
         nomineeRelationship: true,
         nomineeMobileNumber: true,
+        purchasedShareCount: true,
+        monthlyInstallmentAmount: true,
+        membershipNumber: true,
         createdAt: true,
       },
     });
