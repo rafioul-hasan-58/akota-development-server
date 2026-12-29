@@ -19,6 +19,8 @@ model User {
   email                    String    @unique
   password                 String
   role                     Role      @default(USER)
+  deletedAt                DateTime?
+  deletedBy                String?   @db.ObjectId
   // Applicant details. Existing name stores the applicant's English name.
   fatherName               String?
   motherName               String?

@@ -9,6 +9,7 @@ import { UsersModule } from './modules/users';
 import { HealthModule } from './health/health.module';
 import { WelcomeController } from './welcome.controller';
 import { DepositsModule } from './modules/deposits/deposits.module';
+import { UsersManagementModule } from './modules/users/users-management.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { DepositsModule } from './modules/deposits/deposits.module';
     UsersModule,
     HealthModule,
     DepositsModule,
+    UsersManagementModule,
   ],
   controllers: [AppController, WelcomeController],
   providers: [AppService],

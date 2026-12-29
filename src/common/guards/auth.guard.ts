@@ -68,9 +68,19 @@ export class AuthGuard implements CanActivate {
       }
       const user = await this.prisma.user.findUnique({
         where: { id: payload.id },
-        select: { id: true, email: true, role: true, sessionVersion: true },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          sessionVersion: true,
+          deletedAt: true,
+        },
       });
-      if (!user || (user.sessionVersion ?? '') !== payload.sessionVersion) {
+      if (
+        !user ||
+        user.deletedAt ||
+        (user.sessionVersion ?? '') !== payload.sessionVersion
+      ) {
         throw new UnauthorizedException('Session expired');
       }
       return {

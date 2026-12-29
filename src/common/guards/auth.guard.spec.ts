@@ -65,6 +65,16 @@ describe('AuthGuard', () => {
     );
   });
 
+  it('rejects soft-deleted users even with a matching session', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      sessionVersion: 'current',
+      deletedAt: new Date(),
+    });
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
+
   it('uses the current database role instead of an old token role', async () => {
     reflector.getAllAndOverride.mockReturnValue(['ADMIN']);
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(

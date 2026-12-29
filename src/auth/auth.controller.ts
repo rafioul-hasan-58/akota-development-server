@@ -127,12 +127,17 @@ export class AuthController {
   })
   @ApiResponse({ status: 403, description: 'Administrator access required.' })
   async adminProfile(
+    @Req() request: AuthenticatedRequest,
     @Param() params: UserIdParams,
     @Body() dto: AdminUpdateProfileDto,
   ) {
     return {
       message: 'Member profile updated',
-      data: await this.authService.adminUpdateProfile(params.id, dto),
+      data: await this.authService.adminUpdateProfile(
+        params.id,
+        dto,
+        request.user,
+      ),
     };
   }
 

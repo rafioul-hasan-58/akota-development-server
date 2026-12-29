@@ -35,6 +35,11 @@ import {
 } from './dto/update-profile.dto';
 import { EmailDto } from './dto/email.dto';
 import {
+  ACTIVE_USER,
+  assertUserAccess,
+  UserActor,
+} from '../modules/users/user-access';
+import {
   CLEAR_RECOVERY,
   OTP_TTL_MS,
   OTP_TTL_MINUTES,
@@ -98,7 +103,7 @@ export class AuthService {
       user?.password ?? this.dummyHash,
     );
 
-    if (!user || !isPasswordMatches) {
+    if (!user || user.deletedAt || !isPasswordMatches) {
       throw new UnauthorizedException('Invalid email or password');
     }
     const accessToken = this.jwtService.sign({
@@ -184,11 +189,18 @@ export class AuthService {
     return result;
   }
 
-  async adminUpdateProfile(userId: string, payload: AdminUpdateProfileDto) {
+  async adminUpdateProfile(
+    userId: string,
+    payload: AdminUpdateProfileDto,
+    actor: UserActor,
+  ) {
     const user = await this.usersRepository.findById(userId);
     if (!user) throw new NotFoundException('User not found!');
+    assertUserAccess(actor, user, true);
+    if (user.deletedAt)
+      throw new ConflictException('Deleted users cannot be updated');
     const result = this.prisma.user.update({
-      where: { id: userId },
+      where: { id: userId, role: user.role, AND: [ACTIVE_USER] },
       data: {
         ...this.personalFields(payload),
         purchasedShareCount: payload.purchasedShareCount,
@@ -262,7 +274,7 @@ export class AuthService {
     };
     const email = this.normalizeEmail(rawEmail);
     const user = await this.usersRepository.findByEmail(email);
-    if (!user) return response;
+    if (!user || user.deletedAt) return response;
     const now = new Date();
     const activeWindow =
       user.resetRequestWindowAt &&
@@ -283,6 +295,7 @@ export class AuthService {
         id: user.id,
         password: user.password,
         AND: [
+          ACTIVE_USER,
           user.resetLastRequestedAt
             ? { resetLastRequestedAt: user.resetLastRequestedAt }
             : {
@@ -321,6 +334,7 @@ export class AuthService {
     const now = new Date();
     if (
       !user?.resetOtpHash ||
+      user.deletedAt ||
       !user.resetOtpExpiresAt ||
       user.resetOtpExpiresAt <= now ||
       (user.resetOtpAttempts ?? 0) >= 5
@@ -350,6 +364,7 @@ export class AuthService {
         resetOtpHash: user.resetOtpHash,
         resetOtpExpiresAt: { gt: now },
         resetOtpAttempts: { lt: 5 },
+        AND: [ACTIVE_USER],
       },
       data: {
         resetOtpHash: null,
@@ -368,6 +383,7 @@ export class AuthService {
     const user = await this.usersRepository.findByEmail(email);
     if (
       !user?.resetTokenHash ||
+      user.deletedAt ||
       !user.resetTokenExpiresAt ||
       user.resetTokenExpiresAt <= new Date() ||
       !this.equalHash(user.resetTokenHash, tokenHash)
@@ -386,6 +402,7 @@ export class AuthService {
         password: user.password,
         resetTokenHash: tokenHash,
         resetTokenExpiresAt: { gt: new Date() },
+        AND: [ACTIVE_USER],
       },
       data: {
         ...CLEAR_RECOVERY,

@@ -203,9 +203,12 @@ describe('AuthService', () => {
       monthlyInstallmentAmount: 400000,
       membershipNumber: 'ADG-SH-0001',
     };
-    expect(await service.adminUpdateProfile(user.id, fields)).toEqual(
-      expect.objectContaining(fields),
-    );
+    expect(
+      await service.adminUpdateProfile(user.id, fields, {
+        id: 'admin',
+        role: 'ADMIN',
+      }),
+    ).toEqual(expect.objectContaining(fields));
     expect(await service.getMyProfile(user.id)).toEqual(
       expect.objectContaining(fields),
     );
@@ -236,6 +239,30 @@ describe('AuthService', () => {
     expect(input.data.resetOtpHash).not.toBe(sent[1]);
     expect(input.data.resetRequestCount).toBe(1);
     expect(input.data.resetOtpAttempts).toBe(0);
+  });
+
+  it('blocks login and recovery for soft-deleted accounts', async () => {
+    repository.findByEmail.mockResolvedValue({
+      ...user,
+      deletedAt: new Date(),
+    });
+    await expect(
+      service.login({ email, password: 'password123' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await service.sendOtp(email);
+    await expect(service.verifyOtp({ email, otp })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(
+      service.resetPassword({
+        email,
+        resetToken: 'a'.repeat(64),
+        newPassword: 'new-password',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(jwt.sign).not.toHaveBeenCalled();
+    expect(mail.sendPasswordResetOtp).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 
   it('returns the same response for absent and cooldown-limited accounts', async () => {

@@ -7,6 +7,7 @@ import {
 import { Prisma, Role } from '@prisma/client';
 import { createHash } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ACTIVE_USER } from '../users/user-access';
 import { JwtPayload } from '../../common/guards/auth.guard';
 import {
   ConfigureAccountDto,
@@ -93,7 +94,7 @@ export class DepositsService {
   async configure(userId: string, dto: ConfigureAccountDto) {
     return this.transaction(async (tx) => {
       const member = await tx.user.findUnique({
-        where: { id: userId },
+        where: { id: userId, AND: [ACTIVE_USER] },
         select: memberSelect,
       });
       if (!member) throw new NotFoundException('Member not found');
@@ -471,7 +472,9 @@ export class DepositsService {
   }
 
   async members(query: MemberSearchQuery) {
-    const where = this.memberWhere(query.search);
+    const where: Prisma.UserWhereInput = {
+      AND: [ACTIVE_USER, this.memberWhere(query.search)],
+    };
     const [items, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
