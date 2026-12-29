@@ -118,7 +118,7 @@ export class AuthController {
 
   @Patch('users/:id/profile')
   @UseGuards(AuthGuard)
-  @Roles(Role.ADMIN)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Admin: update member profile, shares, and installment amount',
