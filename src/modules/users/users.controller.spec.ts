@@ -27,6 +27,7 @@ describe('User management HTTP endpoints', () => {
     get: jest.fn(),
     update: jest.fn(),
     updateStatus: jest.fn(),
+    updateRole: jest.fn(),
   };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -66,6 +67,98 @@ describe('User management HTTP endpoints', () => {
     service.list.mockResolvedValue({ items: [] });
     service.get.mockResolvedValue({ id: targetId });
     service.update.mockResolvedValue({ id: targetId });
+  });
+
+  it.each(['ADMIN', 'USER'])('rejects %s on role updates', async (role) => {
+    prisma.user.findUnique.mockResolvedValue({ ...actor, role });
+    await request(app.getHttpServer())
+      .patch('/users/' + targetId + '/role')
+      .set('Authorization', 'Bearer token')
+      .send({ role: 'ADMIN' })
+      .expect(403);
+    expect(service.updateRole).not.toHaveBeenCalled();
+  });
+  it.each(['ADMIN', 'USER'])(
+    'allows super admins to assign %s',
+    async (role) => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...actor,
+        role: 'SUPER_ADMIN',
+      });
+      service.updateRole.mockResolvedValue({ id: targetId, role });
+      await request(app.getHttpServer())
+        .patch('/users/' + targetId + '/role')
+        .set('Authorization', 'Bearer token')
+        .send({ role })
+        .expect(200);
+      expect(service.updateRole).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'SUPER_ADMIN' }),
+        targetId,
+        { role },
+      );
+    },
+  );
+  it.each([
+    { role: 'SUPER_ADMIN' },
+    { role: null },
+    {},
+    { role: 'USER', status: 'ACTIVE' },
+  ])('validates role body %j', async (body) => {
+    prisma.user.findUnique.mockResolvedValue({ ...actor, role: 'SUPER_ADMIN' });
+    await request(app.getHttpServer())
+      .patch('/users/' + targetId + '/role')
+      .set('Authorization', 'Bearer token')
+      .send(body)
+      .expect(400);
+    expect(service.updateRole).not.toHaveBeenCalled();
+  });
+
+  it('allows a super admin to update only the role', async () => {
+    prisma.user.findUnique.mockResolvedValue({ ...actor, role: 'SUPER_ADMIN' });
+    service.updateRole.mockResolvedValue({ id: targetId, role: 'ADMIN' });
+    await request(app.getHttpServer())
+      .patch(`/users/${targetId}/role`)
+      .set('Authorization', 'Bearer test')
+      .send({ role: 'ADMIN' })
+      .expect(200, {
+        message: 'User role updated',
+        data: { id: targetId, role: 'ADMIN' },
+      });
+    expect(service.updateRole).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'SUPER_ADMIN' }),
+      targetId,
+      { role: 'ADMIN' },
+    );
+  });
+  it.each(['USER', 'ADMIN'])('blocks %s from changing roles', async (role) => {
+    prisma.user.findUnique.mockResolvedValue({ ...actor, role });
+    await request(app.getHttpServer())
+      .patch(`/users/${targetId}/role`)
+      .set('Authorization', 'Bearer test')
+      .send({ role: 'SUPER_ADMIN' })
+      .expect(403);
+    expect(service.updateRole).not.toHaveBeenCalled();
+  });
+  it.each([
+    {},
+    { role: null },
+    { role: 'INVALID' },
+    { role: 'ADMIN', name: 'Changed' },
+  ])('rejects invalid role payload %p', async (body) => {
+    prisma.user.findUnique.mockResolvedValue({ ...actor, role: 'SUPER_ADMIN' });
+    await request(app.getHttpServer())
+      .patch(`/users/${targetId}/role`)
+      .set('Authorization', 'Bearer test')
+      .send(body)
+      .expect(400);
+    expect(service.updateRole).not.toHaveBeenCalled();
+  });
+  it('requires authentication for role changes', async () => {
+    await request(app.getHttpServer())
+      .patch(`/users/${targetId}/role`)
+      .send({ role: 'ADMIN' })
+      .expect(401);
+    expect(service.updateRole).not.toHaveBeenCalled();
   });
 
   it.each(['ADMIN', 'SUPER_ADMIN'])(

@@ -18,6 +18,7 @@ import {
   ListUsersQuery,
   UserIdParams,
   UpdateUserStatusDto,
+  UpdateUserRoleDto,
 } from './user-management.dto';
 import { UsersService } from './users.service';
 
@@ -62,6 +63,22 @@ export class UsersController {
     return {
       message: 'User updated',
       data: await this.users.update(req.user, params.id, dto),
+    };
+  }
+
+  @Patch(':id/role')
+  @Roles(Role.SUPER_ADMIN)
+  @ApiOperation({
+    summary: 'Super admin: change another member between ADMIN and USER',
+  })
+  async updateRole(
+    @Req() req: AuthenticatedRequest,
+    @Param() params: UserIdParams,
+    @Body() dto: UpdateUserRoleDto,
+  ) {
+    return {
+      message: 'User role updated',
+      data: await this.users.updateRole(req.user, params.id, dto),
     };
   }
 

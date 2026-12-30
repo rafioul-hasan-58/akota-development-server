@@ -13,6 +13,7 @@ import {
   ListUsersQuery,
   UserStatus,
   UpdateUserStatusDto,
+  UpdateUserRoleDto,
 } from './user-management.dto';
 import {
   assertUserAccess,
@@ -101,6 +102,29 @@ export class UsersService {
       this.rethrowUpdate(error);
     }
   }
+  async updateRole(actor: UserActor, id: string, dto: UpdateUserRoleDto) {
+    if (actor.role !== Role.SUPER_ADMIN)
+      throw new ForbiddenException('Only super admins can change roles');
+    if (actor.id === id)
+      throw new ForbiddenException('You cannot change your own role');
+    if (dto.role !== Role.ADMIN && dto.role !== Role.USER)
+      throw new BadRequestException('Role must be ADMIN or USER');
+    const user = await this.get(actor, id);
+    if (user.role === Role.SUPER_ADMIN)
+      throw new ForbiddenException('Super admin roles cannot be changed');
+    if (user.role === dto.role) return user;
+    try {
+      // AuthGuard reads the current database role on each request.
+      return await this.prisma.user.update({
+        where: { id, role: user.role },
+        data: { role: dto.role },
+        select: USER_PROFILE_SELECT,
+      });
+    } catch (error) {
+      this.rethrowUpdate(error);
+    }
+  }
+
   private rethrowUpdate(error: unknown): never {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

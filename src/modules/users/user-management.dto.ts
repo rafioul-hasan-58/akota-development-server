@@ -30,6 +30,19 @@ export class UpdateUserStatusDto {
   status: AccountStatus;
 }
 
+export const EditableUserRole = {
+  ADMIN: Role.ADMIN,
+  USER: Role.USER,
+} as const;
+export type EditableUserRole =
+  (typeof EditableUserRole)[keyof typeof EditableUserRole];
+
+export class UpdateUserRoleDto {
+  @IsEnum(EditableUserRole)
+  @ApiProperty({ enum: EditableUserRole })
+  role: EditableUserRole;
+}
+
 export class ListUsersQuery {
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>
