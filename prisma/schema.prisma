@@ -26,9 +26,11 @@ model User {
   shares           Int        @default(1)
   createdAt        DateTime   @default(now())
 
-  otp              Otp?
-  payments         Payment[]  @relation("MemberPayments")
-  receivedPayments Payment[]  @relation("ReceivedPayments")
+  otp                       Otp?
+  payments                  Payment[]          @relation("MemberPayments")
+  receivedPayments          Payment[]          @relation("ReceivedPayments")
+  receivedAdmissionPayments AdmissionPayment[] @relation("ReceivedAdmissionPayments")
+  adminssion                Admission?
 }
 
 model Otp {
@@ -57,6 +59,29 @@ model Payment {
   @@unique([userId, year, month])
   @@index([createdAt(sort: Desc), id(sort: Desc)], map: "Payment_createdAt_id_idx")
   @@index([year, createdAt(sort: Desc), id(sort: Desc)], map: "Payment_year_createdAt_id_idx")
+}
+
+model Admission {
+  id              String             @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String             @unique @db.ObjectId
+  user            User               @relation(fields: [userId], references: [id])
+  remainingAmount Int                @default(29500)
+  history         AdmissionPayment[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+}
+
+model AdmissionPayment {
+  id          String        @id @default(auto()) @map("_id") @db.ObjectId
+  admissionId String        @db.ObjectId
+  admission   Admission     @relation(fields: [admissionId], references: [id])
+  amount      Int
+  method      PaymentMethod @default(CASH)
+  paidOn      DateTime      @default(now())
+  receivedBy  String        @db.ObjectId
+  receiver    User          @relation("ReceivedAdmissionPayments", fields: [receivedBy], references: [id])
+
+  @@index([admissionId])
 }
 
 enum PaymentMethod {

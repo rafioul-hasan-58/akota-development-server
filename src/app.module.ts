@@ -10,6 +10,7 @@ import { HealthModule } from './health/health.module';
 import { WelcomeController } from './welcome.controller';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { UsersManagementModule } from './modules/users/users-management.module';
+import { AdmissionsModule } from './modules/admissions/admissions.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { UsersManagementModule } from './modules/users/users-management.module';
     HealthModule,
     PaymentsModule,
     UsersManagementModule,
+    AdmissionsModule,
   ],
   controllers: [AppController, WelcomeController],
   providers: [AppService],
