@@ -64,6 +64,12 @@ principal, across all installment years). Fines are excluded from both
 `totalAmount` and `totalDeposits`. Empty deposit totals are zero. Historical
 payments retain their saved amounts when the member's shares change.
 
+`totalFund` is the organization-wide sum of all saved `Payment.amount` values,
+across every user and installment year, including payments from inactive users
+and all roles. It excludes fines and profits and returns zero when there are no
+payments. It is independent of the requested member and year. The frontend can
+use `data.totalFund` for the current fund card without a separate fund request.
+
 For example, an active member with two current shares, a previous-year payment
 of 4,000 BDT, and a selected-year payment of 2,000 BDT plus a 200 BDT fine has
 `monthlyAmount: 4000`, `totalDeposits: 6000`, `totalAmount: 2000`, and

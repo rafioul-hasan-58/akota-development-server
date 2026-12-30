@@ -45,6 +45,7 @@ describe('Payment accounting', () => {
   it('returns all twelve months, including an empty year', async () => {
     const result = await service.overview(member, member.id, 2026);
     expect(result.months).toHaveLength(12);
+    expect(result.totalFund).toBe(0);
     expect(result.months.map((m) => m.month)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
     ]);
@@ -77,6 +78,19 @@ describe('Payment accounting', () => {
     await expect(service.delete(member, 'payment')).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+  });
+  it('returns all users principal across all years independently of member totals', async () => {
+    prisma.payment.aggregate.mockImplementation(({ where }) =>
+      Promise.resolve({ _sum: { amount: where ? 6000 : 24000 } }),
+    );
+    const result = await service.overview(member, member.id, 2026);
+    expect(result.totalAmount).toBe(0);
+    expect(result.totalDeposits).toBe(6000);
+    expect(result.totalFund).toBe(24000);
+    // No member, year, role or status restriction; fines are not summed.
+    expect(prisma.payment.aggregate).toHaveBeenCalledWith({
+      _sum: { amount: true },
+    });
   });
   it.each([Role.USER, Role.ADMIN, Role.SUPER_ADMIN])(
     'accepts active %s recipients for preview and save',

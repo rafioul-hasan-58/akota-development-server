@@ -4,10 +4,10 @@
 
 The backend currently implements member payment totals through the existing
 `GET /api/v1/payments/me?year=2026` endpoint. It now includes `totalDeposits`
-and `monthlyAmount`. These changes are in the local source; deployment has
+and `monthlyAmount`, plus organization-wide `totalFund`. These changes are in the local source; deployment has
 not been verified.
 
-The organization fund endpoint and six-month chart integration are **not yet
+The separate six-month fund endpoint and chart integration are **not yet
 implemented**. Their proposed contract is documented below. A query DTO and
 temporary frontend drafts exist, but they do not register an API route or
 change the running frontend. Do not call the proposed endpoint yet.
@@ -46,6 +46,7 @@ Authorization: Bearer <access-token>
 | `sharePrice` | Monthly amount per share, currently 2,000 whole BDT | প্রতি শেয়ারের মাসিক চাঁদা |
 | `monthlyAmount` | `user.shares * sharePrice` | মাসিক জমা |
 | `totalDeposits` | Sum of this member's saved `Payment.amount` across all years | মোট জমা |
+| `totalFund` | Sum of all users' saved `Payment.amount` across all years, regardless of role or account status; excludes fines and profits | বর্তমান তহবিল |
 | `totalAmount` | Sum of this member's saved `Payment.amount` for the requested installment year | এ বছরের পরিশোধ |
 | `totalFine` | Sum of saved fines for that installment year | মোট জরিমানা |
 | `paidMonths` | Number of saved monthly payment records in that year | পরিশোধিত মাস |
@@ -56,11 +57,12 @@ never recomputed using current shares. An unpaid month has `paid: false` and
 `payment: null`; a saved payment has `paid: true`. The current payment creation
 API accepts full monthly installments, not partial payments.
 
-Add the two new fields to the existing frontend `PaymentOverview` type:
+The frontend `PaymentOverview` type should include these fields:
 
 ```ts
 monthlyAmount: number;
 totalDeposits: number;
+totalFund: number;
 ```
 
 The complete response data type is:
@@ -77,6 +79,7 @@ type OverviewData = {
   sharePrice: number;
   monthlyAmount: number;
   totalDeposits: number;
+  totalFund: number;
   totalAmount: number;
   totalFine: number;
   paidMonths: number;
@@ -117,6 +120,7 @@ An empty-year success example:
     "sharePrice": 2000,
     "monthlyAmount": 4000,
     "totalDeposits": 0,
+    "totalFund": 0,
     "totalAmount": 0,
     "totalFine": 0,
     "paidMonths": 0,
@@ -180,7 +184,12 @@ Use the existing API helper's error handling. The proxy may also return 502 or
   response does not include account status or a next-payment schedule.
 - Expected profit remains unavailable; do not display a fabricated zero or rate.
 
-## Proposed organization fund API — not available yet
+Use `data.totalFund` from the implemented payment overview for the current fund
+card. It is independent of the selected year; no additional API call is needed.
+For example, if the selected member has deposited 6,000 BDT and all other users
+have deposited 18,000 BDT, `totalDeposits` is 6,000 and `totalFund` is 24,000.
+
+## Proposed six-month fund API — not available yet
 
 ```http
 GET /api/v1/payments/fund?startMonth=2026-07
@@ -263,8 +272,10 @@ For a member who currently owns two shares, requesting `year=2026` must yield:
 January is paid; February is unpaid. The saved one-share January installment
 remains 2,000 even though the member currently owns two shares.
 
-The member-service tests and backend build passed after adding the two totals.
-Fund calculations, frontend integration, and live deployment remain unverified.
+All 23 payment-service tests and the backend build passed after adding
+`totalFund`. The frontend current-fund card now reads `data.totalFund`, and
+the frontend TypeScript check passed. The six-month fund history remains
+unimplemented. Live deployment and browser verification have not been performed.
 
 See [Payment API](./payments-api.md) for payment creation, fines, corrections,
 and recent-deposit pagination.
