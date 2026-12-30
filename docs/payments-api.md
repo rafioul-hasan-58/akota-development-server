@@ -58,6 +58,18 @@ automatically by the application.
 
 Returns `user` (id, name, membershipNumber, current shares), `year`, `sharePrice`, `paidMonths`, `totalAmount`, `totalFine`, and exactly 12 `months` entries in January–December order. Each entry is `{ month, paid, payment }`; unpaid months have `payment: null`. Payment contains only the saved schema fields. Totals use saved payment amounts, not the member's current shares.
 
+The response also includes `monthlyAmount` (current shares multiplied by
+`sharePrice`) and `totalDeposits` (that member's lifetime sum of saved payment
+principal, across all installment years). Fines are excluded from both
+`totalAmount` and `totalDeposits`. Empty deposit totals are zero. Historical
+payments retain their saved amounts when the member's shares change.
+
+For example, an active member with two current shares, a previous-year payment
+of 4,000 BDT, and a selected-year payment of 2,000 BDT plus a 200 BDT fine has
+`monthlyAmount: 4000`, `totalDeposits: 6000`, `totalAmount: 2000`, and
+`totalFine: 200`. The lower selected-year payment can represent a historical
+one-share installment; it is not recomputed using the member's current shares.
+
 Year is required, from 1900 through 9999. Invalid IDs or input return 400; missing members return 404. Members cannot read another member's payments.
 
 ## Preview and save

@@ -61,6 +61,10 @@ export class PaymentsService {
       where: { userId, year },
       orderBy: { month: 'asc' },
     });
+    const lifetime = await this.prisma.payment.aggregate({
+      where: { userId },
+      _sum: { amount: true },
+    });
     const months = Array.from({ length: 12 }, (_, index) => {
       const month = index + 1;
       const payment = payments.find((item) => item.month === month) ?? null;
@@ -70,6 +74,8 @@ export class PaymentsService {
       user,
       year,
       sharePrice: SHARE_PRICE,
+      monthlyAmount: user.shares * SHARE_PRICE,
+      totalDeposits: lifetime._sum.amount ?? 0,
       months,
       paidMonths: payments.length,
       totalAmount: payments.reduce((sum, p) => sum + p.amount, 0),

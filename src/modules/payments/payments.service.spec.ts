@@ -25,7 +25,7 @@ describe('Payment accounting', () => {
   };
   const prisma = {
     user: { findUnique: jest.fn() },
-    payment: { findMany: jest.fn(), create: jest.fn(), delete: jest.fn() },
+    payment: { findMany: jest.fn(), aggregate: jest.fn(), create: jest.fn(), delete: jest.fn() },
     $transaction: jest.fn(),
   };
   const service = new PaymentsService(prisma as unknown as PrismaService);
@@ -33,6 +33,7 @@ describe('Payment accounting', () => {
     jest.resetAllMocks();
     prisma.user.findUnique.mockResolvedValue(member);
     prisma.payment.findMany.mockResolvedValue([]);
+    prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: null } });
     prisma.payment.create.mockImplementation(({ data }) =>
       Promise.resolve({ id: String(data.month), ...data }),
     );
@@ -52,6 +53,7 @@ describe('Payment accounting', () => {
     );
   });
   it('marks paid months and totals historical snapshots', async () => {
+    prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: 6000 } });
     prisma.payment.findMany.mockResolvedValue([
       { month: 2, amount: 2000, fine: 200, shares: 1 },
     ]);
@@ -59,6 +61,11 @@ describe('Payment accounting', () => {
     expect(result.months[1].paid).toBe(true);
     expect(result.totalAmount).toBe(2000);
     expect(result.totalFine).toBe(200);
+    expect(result.totalDeposits).toBe(6000);
+    expect(result.monthlyAmount).toBe(4000);
+    expect(prisma.payment.aggregate).toHaveBeenCalledWith({
+      where: { userId: member.id }, _sum: { amount: true },
+    });
   });
   it('prevents members reading another member or writing payments', async () => {
     await expect(
