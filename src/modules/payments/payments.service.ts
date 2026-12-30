@@ -49,7 +49,7 @@ export class PaymentsService {
 
   private async prepare(db: Prisma.TransactionClient, dto: CreatePaymentDto) {
     const user = await db.user.findUnique({ where: { id: dto.userId } });
-    if (!user || user.role !== Role.USER)
+    if (!user)
       throw new NotFoundException('Member not found');
     if (user.status !== UserStatus.ACTIVE)
       throw new BadRequestException('Member is not active');

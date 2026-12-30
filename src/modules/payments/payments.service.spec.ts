@@ -71,6 +71,25 @@ describe('Payment accounting', () => {
       ForbiddenException,
     );
   });
+  it.each([Role.USER, Role.ADMIN, Role.SUPER_ADMIN])(
+    'accepts active %s recipients for preview and save',
+    async (role) => {
+      prisma.user.findUnique.mockResolvedValue({ ...member, role });
+      expect((await service.preview(admin, dto)).total).toBe(8000);
+      const result = await service.create(admin, dto);
+      expect(result.payments).toHaveLength(2);
+      expect(result.payments[0]).toMatchObject({ userId: member.id, receivedBy: admin.id });
+    },
+  );
+  it.each([Role.USER, Role.ADMIN, Role.SUPER_ADMIN])(
+    'rejects inactive %s recipients',
+    async (role) => {
+      prisma.user.findUnique.mockResolvedValue({ ...member, role, status: 'TERMINATED' });
+      await expect(service.preview(admin, dto)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.create(admin, dto)).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    },
+  );
   it('previews BDT amounts without writes', async () => {
     expect((await service.preview(admin, dto)).total).toBe(8000);
     expect(prisma.payment.create).not.toHaveBeenCalled();
