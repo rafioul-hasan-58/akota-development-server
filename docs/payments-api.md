@@ -5,10 +5,54 @@ All paths below use `/api/v1` and the existing `{ success, statusCode, message, 
 | Method | Path | Access |
 | --- | --- | --- |
 | GET | `/payments/me?year=2026` | Current member |
+| GET | `/payments/recent?year=2027&page=1&limit=20` | ADMIN or SUPER_ADMIN |
 | GET | `/payments/members/:userId?year=2026` | Same member, ADMIN or SUPER_ADMIN |
 | POST | `/payments/preview` | ADMIN or SUPER_ADMIN |
 | POST | `/payments` | ADMIN or SUPER_ADMIN |
 | DELETE | `/payments/:id` | ADMIN or SUPER_ADMIN |
+
+## Recent deposits
+
+`GET /api/v1/payments/recent` returns envelope `data` containing
+`{ items, total, page, limit, totalPages }`. Each item is one saved monthly
+record with `id`, `userId`, `user: { id, name, membershipNumber }`, `year`,
+`month`, `shares`, `amount`, `fine`, `method`, `paidOn`, `createdAt`, and
+`receivedBy`. Membership number may be null for legacy members.
+
+All recipient roles (USER, ADMIN, SUPER_ADMIN) and inactive recipients are
+included. Optional `year` is the installment year, an integer from 1900 to
+9999. `page` defaults to 1 (positive integer, at most 2147483647); `limit`
+defaults to 20 (integer 1–100). Invalid query parameters return 400.
+Rows sort by `createdAt DESC, id DESC`, independently of `paidOn`, which
+remains the payment date entered by the administrator. Empty results have
+`items: []`, `total: 0`, and `totalPages: 0`; pages beyond the last page have
+empty items and retain the matching total. Offset pages can shift between
+requests when payments are added or deleted.
+
+### Deploying the timestamp and indexes (MongoDB)
+
+MongoDB does not use Prisma SQL migrations. Before deploying this version:
+
+1. Back up the Payment collection and pause payment writes from all old
+   application instances. Test the script against a restored staging backup.
+2. Run `npm run prisma:generate`, then `npm run payments:backfill-created-at`
+   against the intended database. The script updates only missing/null
+   `createdAt` values using MongoDB's `$toDate` conversion of `_id`, verifies
+   every timestamp is a BSON date, and creates the two indexes declared in
+   the schema. It is idempotent and can be rerun after a partial failure.
+3. Deploy the new application and resume writes only after the script succeeds.
+   New records receive `createdAt` from Prisma's `now()` default at creation.
+
+Legacy save times were not recorded and cannot be recovered exactly. The
+ObjectId generation timestamp is a second-resolution approximation, potentially
+affected by client clocks or imported IDs; `id DESC` resolves ties consistently.
+The backfill never substitutes `paidOn` or overwrites an existing timestamp.
+Non-ObjectId IDs or malformed existing timestamps require investigation before
+deployment. Do not serve this endpoint before backfill verification succeeds.
+The indexes cover both unfiltered ordering and installment-year ordering;
+queries fetch only a bounded page and a database count, without loading all
+payments or filtering recipient roles/status. No production migration is run
+automatically by the application.
 
 ## Year overview
 

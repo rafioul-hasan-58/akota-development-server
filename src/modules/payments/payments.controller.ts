@@ -10,7 +10,14 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import type { Request } from 'express';
 import { AuthGuard, JwtPayload } from '../../common/guards/auth.guard';
@@ -19,9 +26,11 @@ import {
   CreatePaymentDto,
   MemberParams,
   PaymentParams,
+  RecentPaymentsQuery,
   YearQuery,
 } from './payment.dto';
 import { PaymentsService } from './payments.service';
+import { RecentPaymentsResponse } from './recent-payments.swagger';
 
 type AuthenticatedRequest = Request & { user: JwtPayload };
 
@@ -31,6 +40,24 @@ type AuthenticatedRequest = Request & { user: JwtPayload };
 @Controller('payments')
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
+
+  @Get('recent')
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN)
+  @ApiOperation({
+    summary: 'List recent monthly deposits',
+    description:
+      'Sorted by createdAt descending, then id descending. Optional year filters the installment year.',
+  })
+  @RecentPaymentsResponse()
+  @ApiBadRequestResponse({ description: 'Invalid year, page or limit' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Administrator access required' })
+  recent(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: RecentPaymentsQuery,
+  ) {
+    return this.payments.recent(req.user, query);
+  }
 
   @Get('me')
   own(@Req() req: AuthenticatedRequest, @Query() query: YearQuery) {

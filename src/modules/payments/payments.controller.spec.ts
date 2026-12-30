@@ -8,6 +8,7 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { credentialTag } from '../../auth/credential-tag';
+import { TransformInterceptor } from '../../common/interceptors/transform.interceptor';
 
 describe('Payment HTTP access and validation', () => {
   let app: INestApplication<App>;
@@ -16,6 +17,7 @@ describe('Payment HTTP access and validation', () => {
   const jwt = new JwtService({ secret });
   const token = jwt.sign({ id, credential: credentialTag('hash', secret) });
   const service = {
+    recent: jest.fn(),
     overview: jest.fn(),
     preview: jest.fn(),
     create: jest.fn(),
@@ -40,6 +42,7 @@ describe('Payment HTTP access and validation', () => {
       ],
     }).compile();
     app = module.createNestApplication();
+    app.useGlobalInterceptors(new TransformInterceptor());
     app.useGlobalPipes(
       new ValidationPipe({
         transform: true,
@@ -147,5 +150,91 @@ describe('Payment HTTP access and validation', () => {
       .delete('/payments/invalid')
       .set('Authorization', `Bearer ${token}`)
       .expect(400);
+  });
+
+  it.each(['ADMIN', 'SUPER_ADMIN'])(
+    'allows %s to read recent deposits with defaults and envelope',
+    async (role) => {
+      prisma.user.findUnique.mockResolvedValue({
+        id,
+        role,
+        status: 'ACTIVE',
+        password: 'hash',
+      });
+      const data = { items: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      service.recent.mockResolvedValue(data);
+      const response = await request(app.getHttpServer())
+        .get('/payments/recent')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(response.body).toMatchObject({
+        success: true,
+        statusCode: 200,
+        data,
+      });
+      expect((response.body as { timestamp: unknown }).timestamp).toEqual(
+        expect.any(String),
+      );
+      expect(service.recent).toHaveBeenCalledWith(
+        expect.objectContaining({ id, role }),
+        { page: 1, limit: 20 },
+      );
+    },
+  );
+
+  it('rejects unauthenticated and USER recent-deposit requests', async () => {
+    await request(app.getHttpServer()).get('/payments/recent').expect(401);
+    prisma.user.findUnique.mockResolvedValue({
+      id,
+      role: 'USER',
+      status: 'ACTIVE',
+      password: 'hash',
+    });
+    await request(app.getHttpServer())
+      .get('/payments/recent')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(403);
+    expect(service.recent).not.toHaveBeenCalled();
+  });
+
+  it('transforms year, page and the maximum limit', async () => {
+    await request(app.getHttpServer())
+      .get('/payments/recent?year=2027&page=2&limit=100')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(service.recent).toHaveBeenCalledWith(expect.anything(), {
+      year: 2027,
+      page: 2,
+      limit: 100,
+    });
+  });
+
+  it.each([
+    'year=1899',
+    'year=10000',
+    'year=oops',
+    'year=',
+    'year=2027.5',
+    'page=0',
+    'page=-1',
+    'page=1.5',
+    'page=oops',
+    'page=',
+    'page=2147483648',
+    'limit=0',
+    'limit=101',
+    'limit=-1',
+    'limit=1.5',
+    'limit=oops',
+    'limit=',
+    'year=2026&year=2027',
+    'page=1&page=2',
+    'extra=1',
+  ])('rejects invalid recent query %s', async (query) => {
+    await request(app.getHttpServer())
+      .get(`/payments/recent?${query}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(400);
+    expect(service.recent).not.toHaveBeenCalled();
   });
 });

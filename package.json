@@ -9,6 +9,7 @@
     "build": "nest build",
     "prisma:generate": "prisma generate",
     "membership:backfill": "ts-node scripts/backfill-membership-numbers.ts",
+    "payments:backfill-created-at": "ts-node scripts/backfill-payment-created-at.ts",
     "prisma:migrate": "prisma migrate dev",
     "prisma": "prisma generate && prisma db push",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

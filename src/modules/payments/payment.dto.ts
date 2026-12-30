@@ -24,6 +24,34 @@ export class YearQuery {
   year: number;
 }
 
+export class RecentPaymentsQuery {
+  @ApiPropertyOptional({
+    minimum: 1900,
+    maximum: 9999,
+    description: 'Installment year (not paidOn or createdAt year)',
+  })
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1900)
+  @Max(9999)
+  year?: number;
+
+  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: 2147483647 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  page: number = 1;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit: number = 20;
+}
+
 export class MemberParams {
   @ApiProperty()
   @IsMongoId()

@@ -8,7 +8,7 @@ import {
 import { Prisma, Role, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UserActor } from '../users/user-access';
-import { CreatePaymentDto } from './payment.dto';
+import { CreatePaymentDto, RecentPaymentsQuery } from './payment.dto';
 import { allocateFines, SHARE_PRICE } from './payment-calculation';
 
 @Injectable()
@@ -18,6 +18,36 @@ export class PaymentsService {
   private assertAdmin(actor: UserActor) {
     if (actor.role !== Role.ADMIN && actor.role !== Role.SUPER_ADMIN)
       throw new ForbiddenException('Administrator access required');
+  }
+
+  async recent(actor: UserActor, query: RecentPaymentsQuery) {
+    this.assertAdmin(actor);
+    const { year, page = 1, limit = 20 } = query;
+    const where: Prisma.PaymentWhereInput = year === undefined ? {} : { year };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.payment.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          userId: true,
+          user: { select: { id: true, name: true, membershipNumber: true } },
+          year: true,
+          month: true,
+          shares: true,
+          amount: true,
+          fine: true,
+          method: true,
+          paidOn: true,
+          createdAt: true,
+          receivedBy: true,
+        },
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
   async overview(actor: UserActor, userId: string, year: number) {
@@ -49,8 +79,7 @@ export class PaymentsService {
 
   private async prepare(db: Prisma.TransactionClient, dto: CreatePaymentDto) {
     const user = await db.user.findUnique({ where: { id: dto.userId } });
-    if (!user)
-      throw new NotFoundException('Member not found');
+    if (!user) throw new NotFoundException('Member not found');
     if (user.status !== UserStatus.ACTIVE)
       throw new BadRequestException('Member is not active');
     if (user.shares < 1)

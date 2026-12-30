@@ -50,10 +50,13 @@ model Payment {
   fine       Int           @default(0)
   method     PaymentMethod @default(CASH)
   paidOn     DateTime      @default(now())
+  createdAt  DateTime      @default(now())
   receivedBy String        @db.ObjectId
   receiver   User          @relation("ReceivedPayments", fields: [receivedBy], references: [id])
 
   @@unique([userId, year, month])
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "Payment_createdAt_id_idx")
+  @@index([year, createdAt(sort: Desc), id(sort: Desc)], map: "Payment_year_createdAt_id_idx")
 }
 
 enum PaymentMethod {
